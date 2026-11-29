@@ -1,0 +1,202 @@
+name: Plugins Release (reusable)
+
+# ---------------------------------------------------------------------------
+# Reusable release workflow for a plugin-ecosystem repository (e.g.
+# ITL.ControlPlane.CLI.Plugins, spotinfo-cli-plugins). The caller runs the test/build job per
+# plugin first (see _managed-plugin-ci.yml) and passes the plugin list here. On main, a plugin
+# is published and released when its tag plugin/<name>/v<version> does not exist yet - using
+# the wheel artifact _managed-plugin-ci.yml already built in the same run (plugin-<name>-
+# <version>), not rebuilt here.
+#
+# package-registry picks WHERE to publish ("forgejo", default, or "pypi"); auth-strategy picks
+# HOW to authenticate there - see actions/publish-python-package for the full detail:
+#   - pat (forgejo only): twine with a static username/token.
+#   - oidc-keycloak (forgejo only, default): a short-lived Keycloak client_credentials token
+#     presented to Forgejo's Authorized Integration (17.0.0+) - no static credential stored
+#     anywhere except the Keycloak client secret, which only ever mints tokens, never
+#     authenticates to Forgejo directly.
+#   - oidc-trusted-publishing (pypi only): PyPI's Trusted Publishing.
+#
+# Usage:
+#   jobs:
+#     release:
+#       needs: [arm, policy, seed]
+#       uses: ITlusions/ITL.Github/.github/workflows/_managed-plugins-release.yml@main
+#       with:
+#         plugins: '[{"name":"arm","path":"plugins/arm"},{"name":"seed","path":"plugins/seed"}]'
+#         forgejo-org: ITlusions
+#       secrets: inherit
+# ---------------------------------------------------------------------------
+on:
+  workflow_call:
+    inputs:
+      plugins:
+        description: 'JSON array of objects with name and path, for example [{"name":"arm","path":"plugins/arm"}]'
+        required: true
+        type: string
+      package-registry:
+        description: "Where to publish: forgejo or pypi"
+        required: false
+        type: string
+        default: forgejo
+      auth-strategy:
+        description: "How to authenticate: pat, oidc-keycloak (forgejo), or oidc-trusted-publishing (pypi)"
+        required: false
+        type: string
+        default: oidc-keycloak
+      forgejo-org:
+        description: "Forgejo organization whose package registry to publish to"
+        required: false
+        type: string
+        default: ITlusions
+      keycloak-url:
+        description: "Keycloak base URL (auth-strategy: oidc-keycloak)"
+        required: false
+        type: string
+        default: "https://sts.itlusions.com"
+      keycloak-realm:
+        description: "Keycloak realm (auth-strategy: oidc-keycloak)"
+        required: false
+        type: string
+        default: itlusions
+      pypi-environment:
+        description: "GitHub environment that gates the publish job (PyPI Trusted Publisher must match it when package-registry is pypi)"
+        required: false
+        type: string
+        default: "production"
+
+    secrets:
+      FORGEJO_PACKAGE_USERNAME:
+        description: "Forgejo package registry username (auth-strategy: pat)"
+        required: false
+      FORGEJO_PACKAGE_TOKEN:
+        description: "Forgejo package registry token (auth-strategy: pat)"
+        required: false
+      KEYCLOAK_CI_CLIENT_ID:
+        description: "Keycloak client_credentials client id - the CI integration's own client, never an admin account (auth-strategy: oidc-keycloak)"
+        required: false
+      KEYCLOAK_CI_CLIENT_SECRET:
+        description: "Keycloak client_credentials client secret (auth-strategy: oidc-keycloak)"
+        required: false
+      gh-pat:
+        description: "PAT for creating releases - required for release:published to fire downstream. Falls back to GITHUB_TOKEN."
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan releases
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      releases: ${{ steps.pending.outputs.releases }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Select plugins without a release tag
+        id: pending
+        env:
+          PLUGINS: ${{ inputs.plugins }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only a plugin whose wheel was actually built in this run has an artifact here. A
+          # plugin can be missing one either because its own test/build job was skipped (no
+          # changes in this push) or because it failed - either way there is nothing to
+          # release, and proposing it would make the release job publish a release with no
+          # package attached.
+          artifacts=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --paginate --jq '.artifacts[].name')
+          releases='[]'
+          for row in $(echo "$PLUGINS" | jq -r '.[] | @base64'); do
+            plugin=$(echo "$row" | base64 -d)
+            name=$(echo "$plugin" | jq -r '.name')
+            path=$(echo "$plugin" | jq -r '.path')
+            version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$path/pyproject.toml" | head -1)
+            package=$(sed -n 's/^name = "\(.*\)"/\1/p' "$path/pyproject.toml" | head -1)
+            tag="plugin/${name}/v${version}"
+            artifact="plugin-${name}-${version}"
+            if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+              echo "Tag $tag already exists; $name is not released"
+            elif ! echo "$artifacts" | grep -qx "$artifact"; then
+              echo "Artifact $artifact was not built in this run; $name is not released"
+            else
+              previous=$(git tag -l "plugin/${name}/v*" --sort=-v:refname | head -1)
+              range="HEAD"
+              if [ -n "$previous" ]; then range="${previous}..HEAD"; fi
+              commits=$(git log --format='- %s (%h)' "$range" -- "$path")
+              notes=$(printf '## Changes in %s\n\n%s\n' "$name" "${commits:-No commits}")
+              entry=$(jq -cn --arg name "$name" --arg path "$path" --arg version "$version" --arg package "$package" --arg tag "$tag" --arg notes "$notes" '{name:$name, path:$path, version:$version, package:$package, tag:$tag, notes:$notes}')
+              releases=$(echo "$releases" | jq -c --argjson entry "$entry" '. + [$entry]')
+            fi
+          done
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish ${{ matrix.plugin.name }} to ${{ inputs.package-registry }}
+    needs: plan
+    if: needs.plan.result == 'success' && needs.plan.outputs.releases != '[]'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.pypi-environment }}
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.plan.outputs.releases) }}
+    permissions:
+      contents: read
+      id-token: write   # required for OIDC Trusted Publishing (package-registry: pypi)
+    steps:
+      - name: Download wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: plugin-${{ matrix.plugin.name }}-${{ matrix.plugin.version }}
+          path: dist/
+
+      - name: Set up Python
+        if: inputs.package-registry == 'forgejo'
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Publish package
+        uses: ITlusions/ITL.Github/actions/publish-python-package@main
+        with:
+          registry: ${{ inputs.package-registry }}
+          auth-strategy: ${{ inputs.auth-strategy }}
+          dist-path: dist
+          forgejo-org: ${{ inputs.forgejo-org }}
+          forgejo-username: ${{ secrets.FORGEJO_PACKAGE_USERNAME }}
+          forgejo-token: ${{ secrets.FORGEJO_PACKAGE_TOKEN }}
+          keycloak-url: ${{ inputs.keycloak-url }}
+          keycloak-realm: ${{ inputs.keycloak-realm }}
+          keycloak-client-id: ${{ secrets.KEYCLOAK_CI_CLIENT_ID }}
+          keycloak-client-secret: ${{ secrets.KEYCLOAK_CI_CLIENT_SECRET }}
+
+  release:
+    name: Release ${{ matrix.plugin.name }} ${{ matrix.plugin.version }}
+    needs: [plan, publish]
+    # Runs after publish for ordering, but not gated on it: the GitHub release only needs the
+    # wheel artifact from CI, not the registry publish, so a publish failure must not suppress it.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.plan.outputs.releases) }}
+    uses: ITlusions/ITL.Github/.github/workflows/_managed-release-gh.yml@main
+    with:
+      tag: ${{ matrix.plugin.tag }}
+      release-name: ${{ matrix.plugin.package }} ${{ matrix.plugin.version }}
+      body: ${{ matrix.plugin.notes }}
+      generate-release-notes: false
+      artifact-name: plugin-${{ matrix.plugin.name }}-${{ matrix.plugin.version }}
+    secrets:
+      gh-pat: ${{ secrets.gh-pat }}
+    permissions:
+      contents: write
+      actions: read

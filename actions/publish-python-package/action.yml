@@ -1,0 +1,136 @@
+---
+name: Publish Python package
+description: >-
+  Publishes a built sdist/wheel, with the registry and auth strategy chosen independently:
+  registry picks WHERE (forgejo or pypi), auth-strategy picks HOW to authenticate there. Three
+  strategies exist today:
+    - pat: twine with a static username/token (plain-credential, Forgejo only).
+    - oidc-keycloak: a short-lived Keycloak client_credentials token presented to Forgejo's
+      Authorized Integration (17.0.0+, Forgejo only) - no static credential stored anywhere
+      except the Keycloak client secret, which only ever mints tokens, never authenticates
+      directly to Forgejo itself. twine cannot be used for this: it only ever sends HTTP Basic
+      auth, while the Authorized Integration requires an `Authorization: Bearer` header, so
+      forgejo_oidc_upload.py replicates the minimal subset of fields Forgejo's own upload
+      handler reads instead of using twine.
+    - oidc-trusted-publishing: PyPI's own Trusted Publishing (needs id-token: write on the
+      calling job, pypi only). Does not officially support a publish step that itself runs
+      inside a reusable workflow -- its OIDC token's workflow_ref and job_workflow_ref claims
+      differ there, and the exchange is refused; kept available for a caller that publishes
+      directly from a top-level workflow instead.
+  Each strategy only applies to the registry it names; an unsupported registry/strategy pair
+  fails fast with a clear message rather than silently picking something else.
+
+inputs:
+  registry:
+    description: "Where to publish: forgejo or pypi"
+    required: false
+    default: forgejo
+  auth-strategy:
+    description: "How to authenticate: pat, oidc-keycloak (forgejo), or oidc-trusted-publishing (pypi)"
+    required: false
+    default: oidc-keycloak
+  dist-path:
+    description: "Directory containing the built sdist/wheel"
+    required: false
+    default: dist
+  forgejo-host:
+    description: "Forgejo host (registry: forgejo only)"
+    required: false
+    default: git.itlusions.com
+  forgejo-org:
+    description: "Forgejo organization whose package registry to publish to, for example ITlusions or SPOTinfo (registry: forgejo only)"
+    required: false
+    default: ITlusions
+  forgejo-username:
+    description: "Forgejo package registry username (auth-strategy: pat only)"
+    required: false
+    default: ""
+  forgejo-token:
+    description: "Forgejo package registry token (auth-strategy: pat only)"
+    required: false
+    default: ""
+  keycloak-url:
+    description: "Keycloak base URL (auth-strategy: oidc-keycloak only)"
+    required: false
+    default: "https://sts.itlusions.com"
+  keycloak-realm:
+    description: "Keycloak realm (auth-strategy: oidc-keycloak only)"
+    required: false
+    default: itlusions
+  keycloak-client-id:
+    description: "Keycloak client_credentials client id - the CI integration's own client, never an admin account (auth-strategy: oidc-keycloak only)"
+    required: false
+    default: ""
+  keycloak-client-secret:
+    description: "Keycloak client_credentials client secret (auth-strategy: oidc-keycloak only)"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Check registry/auth-strategy combination
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        AUTH_STRATEGY: ${{ inputs.auth-strategy }}
+      run: |
+        case "$REGISTRY" in
+          forgejo|pypi) ;;
+          *) echo "Unknown registry: $REGISTRY (use forgejo or pypi)" >&2; exit 1 ;;
+        esac
+        case "$AUTH_STRATEGY" in
+          pat|oidc-keycloak)
+            if [ "$REGISTRY" != "forgejo" ]; then
+              echo "auth-strategy $AUTH_STRATEGY only applies to registry: forgejo, not $REGISTRY" >&2
+              exit 1
+            fi
+            ;;
+          oidc-trusted-publishing)
+            if [ "$REGISTRY" != "pypi" ]; then
+              echo "auth-strategy oidc-trusted-publishing only applies to registry: pypi, not $REGISTRY" >&2
+              exit 1
+            fi
+            ;;
+          *)
+            echo "Unknown auth-strategy: $AUTH_STRATEGY (use pat, oidc-keycloak, or oidc-trusted-publishing)" >&2
+            exit 1
+            ;;
+        esac
+
+    - name: Publish to PyPI (Trusted Publishing)
+      if: inputs.registry == 'pypi' && inputs.auth-strategy == 'oidc-trusted-publishing'
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        packages-dir: ${{ inputs.dist-path }}
+
+    - name: Install twine
+      if: inputs.registry == 'forgejo' && inputs.auth-strategy == 'pat'
+      shell: bash
+      run: python -m pip install --upgrade twine
+
+    - name: Publish to Forgejo via static credential (twine)
+      if: inputs.registry == 'forgejo' && inputs.auth-strategy == 'pat'
+      shell: bash
+      env:
+        FORGEJO_HOST: ${{ inputs.forgejo-host }}
+        FORGEJO_ORG: ${{ inputs.forgejo-org }}
+        TWINE_USERNAME: ${{ inputs.forgejo-username }}
+        TWINE_PASSWORD: ${{ inputs.forgejo-token }}
+        DIST_PATH: ${{ inputs.dist-path }}
+      run: |
+        export TWINE_REPOSITORY_URL="https://${FORGEJO_HOST}/api/packages/${FORGEJO_ORG}/pypi"
+        twine upload "$DIST_PATH"/* --verbose
+
+    - name: Publish to Forgejo via Keycloak token
+      if: inputs.registry == 'forgejo' && inputs.auth-strategy == 'oidc-keycloak'
+      shell: bash
+      env:
+        KEYCLOAK_URL: ${{ inputs.keycloak-url }}
+        KEYCLOAK_REALM: ${{ inputs.keycloak-realm }}
+        KEYCLOAK_CLIENT_ID: ${{ inputs.keycloak-client-id }}
+        KEYCLOAK_CLIENT_SECRET: ${{ inputs.keycloak-client-secret }}
+        FORGEJO_URL: https://${{ inputs.forgejo-host }}
+        FORGEJO_ORG: ${{ inputs.forgejo-org }}
+        DIST_PATH: ${{ inputs.dist-path }}
+      run: python "${{ github.action_path }}/forgejo_oidc_upload.py"
