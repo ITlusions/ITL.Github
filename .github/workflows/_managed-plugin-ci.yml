@@ -1,0 +1,102 @@
+name: Plugin CI (reusable)
+
+# ---------------------------------------------------------------------------
+# Reusable workflow: unit tests and wheel build for one plugin package in a plugin-ecosystem
+# repository (e.g. ITL.ControlPlane.CLI.Plugins, spotinfo-cli-plugins) - one plugin per call,
+# so each gets its own group of jobs across the Python versions it declares support for.
+#
+# Generic by design: installs only what the plugin's own pyproject.toml declares (no
+# project-specific tooling-install step) - pytest runs if the plugin has any tests, skipped
+# otherwise. The wheel is uploaded only from build-python-version, so a release workflow finds
+# exactly one artifact per plugin (name: plugin-<plugin-name>-<version>).
+#
+# Usage:
+#   jobs:
+#     arm:
+#       uses: ITlusions/ITL.Github/.github/workflows/_managed-plugin-ci.yml@main
+#       with:
+#         plugin-name: arm
+#         plugin-path: plugins/arm
+#         python-versions: '["3.10","3.11","3.12"]'
+#         build-python-version: "3.12"
+# ---------------------------------------------------------------------------
+on:
+  workflow_call:
+    inputs:
+      plugin-name:
+        description: "Plugin folder name, for example arm"
+        required: true
+        type: string
+      plugin-path:
+        description: "Path of the plugin package, for example plugins/arm"
+        required: true
+        type: string
+      python-versions:
+        description: "JSON array of Python versions the unit tests run on"
+        required: true
+        type: string
+      build-python-version:
+        description: "Python version that builds and uploads the wheel"
+        required: true
+        type: string
+      install-extras:
+        description: "Extra args appended to 'pip install -e <plugin-path>', for example '[dev]'"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  test-build:
+    name: Test and build (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(inputs.python-versions) }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Read plugin version
+        id: meta
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' "${{ inputs.plugin-path }}/pyproject.toml" | head -1)
+          if [ -z "$version" ]; then
+            echo "Could not read version from ${{ inputs.plugin-path }}/pyproject.toml" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install plugin
+        run: python -m pip install -e "${{ inputs.plugin-path }}${{ inputs.install-extras }}"
+
+      - name: Run tests
+        run: |
+          if [ -d "${{ inputs.plugin-path }}/tests" ] && [ -n "$(find "${{ inputs.plugin-path }}/tests" -name 'test_*.py' -print -quit)" ]; then
+            python -m pip install pytest
+            python -m pytest "${{ inputs.plugin-path }}/tests" -v
+          else
+            echo "No tests found under ${{ inputs.plugin-path }}/tests - skipping"
+          fi
+
+      - name: Build wheel
+        if: matrix.python == inputs.build-python-version
+        run: |
+          python -m pip install --upgrade build
+          python -m build --wheel "${{ inputs.plugin-path }}" --outdir dist/
+
+      - name: Upload wheel
+        if: matrix.python == inputs.build-python-version
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-${{ inputs.plugin-name }}-${{ steps.meta.outputs.version }}
+          path: dist/*.whl
+          retention-days: 7
