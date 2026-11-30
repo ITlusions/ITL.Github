@@ -86,13 +86,9 @@ jobs:
             echo "prerelease=false" >> $GITHUB_OUTPUT
           fi
 
-      # Two separate steps, not one with run-id left empty: actions/download-artifact@v8.0.2
-      # switches into cross-run API mode as soon as github-token is present at all, even with
-      # an empty run-id - which then 404s instead of falling back to "this run" as the empty
-      # default is documented to mean (confirmed live). Passing github-token/run-id only when
-      # artifact-run-id is actually set keeps the documented "empty = current run" behavior
-      # genuinely working for same-run callers (e.g. a release job in the same workflow as
-      # the job that built the artifact).
+      # Two steps, not one with run-id left empty: download-artifact enters cross-run API
+      # mode as soon as github-token is present, even with an empty run-id, and 404s instead
+      # of using "this run" as documented. Only pass github-token/run-id when actually set.
       - name: Download artifact (current run)
         if: inputs.artifact-name != '' && inputs.artifact-run-id == ''
         uses: actions/download-artifact@v8.0.2
