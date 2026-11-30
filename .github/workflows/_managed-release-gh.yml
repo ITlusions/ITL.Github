@@ -86,7 +86,7 @@ jobs:
             echo "prerelease=false" >> $GITHUB_OUTPUT
           fi
 
-      # Two separate steps, not one with run-id left empty: actions/download-artifact@v4
+      # Two separate steps, not one with run-id left empty: actions/download-artifact@v8.0.2
       # switches into cross-run API mode as soon as github-token is present at all, even with
       # an empty run-id - which then 404s instead of falling back to "this run" as the empty
       # default is documented to mean (confirmed live). Passing github-token/run-id only when
@@ -95,7 +95,7 @@ jobs:
       # the job that built the artifact).
       - name: Download artifact (current run)
         if: inputs.artifact-name != '' && inputs.artifact-run-id == ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.2
         with:
           name: ${{ inputs.artifact-name }}
           path: dist/
@@ -103,7 +103,7 @@ jobs:
 
       - name: Download artifact (cross-run)
         if: inputs.artifact-name != '' && inputs.artifact-run-id != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8.0.2
         with:
           name: ${{ inputs.artifact-name }}
           run-id: ${{ inputs.artifact-run-id }}
@@ -113,7 +113,7 @@ jobs:
 
       - name: Create GitHub Release
         id: create-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: ${{ inputs.tag }}
           name: "${{ inputs.release-name != '' && inputs.release-name || inputs.tag }}"
