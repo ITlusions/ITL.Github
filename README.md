@@ -12,7 +12,7 @@ Reference via `uses: ITlusions/ITL.Github/.github/workflows/<name>.yml@main`
 | Workflow | Description | Docs |
 |---|---|---|
 | `_managed-detect-version.yml` | Determine semver version from branch/tags | [source](.github/workflows/_managed-detect-version.yml) |
-| `_managed-ci-python.yml` | Lint (ruff) + tests + wheel build | [source](.github/workflows/_managed-ci-python.yml) |
+| `_managed-ci-python.yml` | Lint (ruff) + tests + wheel build. Optional `private-index: true` + `forgejo-oidc-audience` resolves dependencies only published to this org's own Forgejo registry, secretlessly via GitHub Actions' own OIDC token | [source](.github/workflows/_managed-ci-python.yml) |
 | `_managed-ci-docker.yml` | Lint + test + Docker build/push | [source](.github/workflows/_managed-ci-docker.yml) |
 | `_managed-auto-tag.yml` | Semver patch auto-tag on main | [source](.github/workflows/_managed-auto-tag.yml) |
 | `_managed-docker-retag.yml` | Promote image by retagging (no rebuild) | [source](.github/workflows/_managed-docker-retag.yml) |
