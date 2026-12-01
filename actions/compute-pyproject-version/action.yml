@@ -1,0 +1,123 @@
+name: Compute pyproject.toml version
+description: >-
+  For Python packages using pyproject.toml specifically (not Helm charts, not Node packages,
+  not any other ecosystem) - computes a release version where pyproject.toml's own version
+  field is only a FLOOR, not necessarily the literal released version: the real release is
+  max(floor, highest existing <tag-prefix>X.Y.Z tag's patch + 1). Bumping the floor above the
+  tag sequence restarts counting there instead of continuing it.
+
+  On default-branch, the computed release is used as-is. On any other branch/ref, a PEP 440
+  dev/local version (<release>.dev<run_number>+<branch-slug>.<short-sha>) is produced
+  instead, so non-default-branch builds can never collide with or be mistaken for a real
+  release - no GitHub tag/Release should be created for these, only this action's own
+  disambiguated artifact-name output.
+
+  version-override bypasses all of the above, used verbatim (validated as a well-formed
+  X.Y.Z-shaped version first).
+
+inputs:
+  pyproject-path:
+    description: "Path to the pyproject.toml to read the version floor from"
+    required: false
+    default: "pyproject.toml"
+  tag-prefix:
+    description: "Git tag prefix to match/produce, e.g. 'v' -> v1.2.3"
+    required: false
+    default: "v"
+  artifact-prefix:
+    description: "Prefix for the computed artifact-name output, e.g. 'myproject-wheel'"
+    required: true
+  default-branch:
+    description: "Branch treated as the real-release branch (is-main output)"
+    required: false
+    default: "main"
+  version-override:
+    description: "Exact version to use verbatim, bypassing floor/tag computation entirely"
+    required: false
+    default: ""
+
+outputs:
+  version:
+    description: "Computed version - the real release on default-branch, a dev/local version otherwise"
+    value: ${{ steps.compute.outputs.version }}
+  is-main:
+    description: "'true' if this is the default-branch (real release) build"
+    value: ${{ steps.compute.outputs.is-main }}
+  artifact-name:
+    description: "Disambiguated build-artifact name (includes version and, off default-branch, a truncated branch slug)"
+    value: ${{ steps.compute.outputs.artifact-name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout (full tag history)
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    - name: Compute version
+      id: compute
+      shell: bash
+      env:
+        VERSION_OVERRIDE: ${{ inputs.version-override }}
+        PYPROJECT_PATH: ${{ inputs.pyproject-path }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
+        ARTIFACT_PREFIX: ${{ inputs.artifact-prefix }}
+        DEFAULT_BRANCH: ${{ inputs.default-branch }}
+        REF: ${{ github.ref }}
+        REF_NAME: ${{ github.ref_name }}
+        RUN_NUMBER: ${{ github.run_number }}
+        SHA: ${{ github.sha }}
+      run: |
+        if [ -n "$VERSION_OVERRIDE" ]; then
+          if ! echo "$VERSION_OVERRIDE" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "version-override '$VERSION_OVERRIDE' is not a well-formed X.Y.Z version" >&2
+            exit 1
+          fi
+          echo "version-override set: using '$VERSION_OVERRIDE' verbatim, no computation"
+          RELEASE="$VERSION_OVERRIDE"
+        else
+          FLOOR=$(sed -n 's/^version = "\(.*\)"/\1/p' "$PYPROJECT_PATH" | head -1)
+          IFS=. read -r FM Fm Fp <<< "$FLOOR"
+
+          TAGS=$(git tag --list "${TAG_PREFIX}*" | grep -E "^${TAG_PREFIX}[0-9]+\.[0-9]+\.[0-9]+$" || true)
+          if [ -z "$TAGS" ]; then
+            RELEASE="$FLOOR"
+          else
+            MAXTAG=$(echo "$TAGS" | sed "s/^${TAG_PREFIX}//" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+            IFS=. read -r TM Tm Tp <<< "$MAXTAG"
+            NEXT_PATCH=$((Tp + 1))
+            if [ "$FM" -gt "$TM" ] || { [ "$FM" -eq "$TM" ] && [ "$Fm" -gt "$Tm" ]; } || \
+               { [ "$FM" -eq "$TM" ] && [ "$Fm" -eq "$Tm" ] && [ "$Fp" -gt "$NEXT_PATCH" ]; }; then
+              RELEASE="$FLOOR"
+            else
+              RELEASE="${TM}.${Tm}.${NEXT_PATCH}"
+            fi
+          fi
+          echo "Floor ($PYPROJECT_PATH): $FLOOR; highest tag: ${MAXTAG:-none}; computed release: $RELEASE"
+        fi
+
+        # PEP 440 local-version segment allows only [a-z0-9] plus -/_/. separators.
+        SLUG=$(echo "$REF_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/-\+/-/g; s/^-//; s/-$//')
+        SHORT_SLUG="${SLUG:0:20}"
+        BASE_RELEASE="$RELEASE"
+        SHA7="${SHA:0:7}"
+
+        if [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
+          echo "is-main=true" >> "$GITHUB_OUTPUT"
+          echo "version=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "artifact-name=${ARTIFACT_PREFIX}-${RELEASE}" >> "$GITHUB_OUTPUT"
+        else
+          echo "is-main=false" >> "$GITHUB_OUTPUT"
+          RELEASE="${RELEASE}.dev${RUN_NUMBER}+${SLUG}.${SHA7}"
+          echo "version=$RELEASE" >> "$GITHUB_OUTPUT"
+          # Short form for the artifact name only: run number + sha already guarantee
+          # uniqueness, the branch slug is just for readability.
+          echo "artifact-name=${ARTIFACT_PREFIX}-${BASE_RELEASE}.dev${RUN_NUMBER}-${SHORT_SLUG}-${SHA7}" >> "$GITHUB_OUTPUT"
+        fi
+
+        {
+          echo "## Version: $RELEASE"
+          echo
+          echo "Commit: $SHA"
+        } >> "$GITHUB_STEP_SUMMARY"
