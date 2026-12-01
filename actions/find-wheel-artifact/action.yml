@@ -1,0 +1,40 @@
+name: Find wheel artifact
+description: >-
+  For Python wheel artifacts specifically (not a generic "find any artifact" tool) - finds
+  the first artifact on a given run whose name starts with a given prefix (e.g.
+  "myproject-wheel-"), so a caller can discover a build artifact without recomputing the
+  exact version/branch-slug suffix that produced its name (see compute-pyproject-version).
+  Fails clearly if no matching artifact exists.
+
+inputs:
+  run-id:
+    description: "The workflow run id to search for the artifact"
+    required: true
+  artifact-prefix:
+    description: "Artifact name prefix to match, e.g. 'myproject-wheel-'"
+    required: true
+
+outputs:
+  name:
+    description: "The found artifact's exact name"
+    value: ${{ steps.find.outputs.name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find artifact by prefix
+      id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN_ID: ${{ inputs.run-id }}
+        ARTIFACT_PREFIX: ${{ inputs.artifact-prefix }}
+      run: |
+        ARTIFACT=$(gh api "repos/${{ github.repository }}/actions/runs/${RUN_ID}/artifacts" \
+          --jq ".artifacts[] | select(.name | startswith(\"${ARTIFACT_PREFIX}\")) | .name" | head -1)
+        if [ -z "$ARTIFACT" ]; then
+          echo "No ${ARTIFACT_PREFIX}* artifact on run ${RUN_ID}" >&2
+          exit 1
+        fi
+        echo "Found artifact: $ARTIFACT"
+        echo "name=$ARTIFACT" >> "$GITHUB_OUTPUT"
