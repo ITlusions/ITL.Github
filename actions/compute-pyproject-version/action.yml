@@ -7,10 +7,10 @@ description: >-
   tag sequence restarts counting there instead of continuing it.
 
   On default-branch, the computed release is used as-is. On any other branch/ref, a PEP 440
-  dev/local version (<release>.dev<run_number>+<branch-slug>.<short-sha>) is produced
-  instead, so non-default-branch builds can never collide with or be mistaken for a real
-  release - no GitHub tag/Release should be created for these, only this action's own
-  disambiguated artifact-name output.
+  dev version (<release>.dev<run_number>) is produced instead, so non-default-branch builds
+  can never collide with or be mistaken for a real release - no GitHub tag/Release should be
+  created for these. run_number is unique per workflow file regardless of branch, so no
+  branch/sha suffix is needed for uniqueness in either the version or the artifact name.
 
   version-override bypasses all of the above, used verbatim (validated as a well-formed
   X.Y.Z-shaped version first).
@@ -44,7 +44,7 @@ outputs:
     description: "'true' if this is the default-branch (real release) build"
     value: ${{ steps.compute.outputs.is-main }}
   artifact-name:
-    description: "Disambiguated build-artifact name (includes version and, off default-branch, a truncated branch slug)"
+    description: "Disambiguated build-artifact name (artifact-prefix + version)"
     value: ${{ steps.compute.outputs.artifact-name }}
 
 runs:
@@ -65,7 +65,6 @@ runs:
         ARTIFACT_PREFIX: ${{ inputs.artifact-prefix }}
         DEFAULT_BRANCH: ${{ inputs.default-branch }}
         REF: ${{ github.ref }}
-        REF_NAME: ${{ github.ref_name }}
         RUN_NUMBER: ${{ github.run_number }}
         SHA: ${{ github.sha }}
       run: |
@@ -97,23 +96,17 @@ runs:
           echo "Floor ($PYPROJECT_PATH): $FLOOR; highest tag: ${MAXTAG:-none}; computed release: $RELEASE"
         fi
 
-        # PEP 440 local-version segment allows only [a-z0-9] plus -/_/. separators.
-        SLUG=$(echo "$REF_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g; s/-\+/-/g; s/^-//; s/-$//')
-        SHORT_SLUG="${SLUG:0:20}"
-        BASE_RELEASE="$RELEASE"
-        SHA7="${SHA:0:7}"
-
         if [ "$REF" = "refs/heads/${DEFAULT_BRANCH}" ]; then
           echo "is-main=true" >> "$GITHUB_OUTPUT"
           echo "version=$RELEASE" >> "$GITHUB_OUTPUT"
           echo "artifact-name=${ARTIFACT_PREFIX}-${RELEASE}" >> "$GITHUB_OUTPUT"
         else
           echo "is-main=false" >> "$GITHUB_OUTPUT"
-          RELEASE="${RELEASE}.dev${RUN_NUMBER}+${SLUG}.${SHA7}"
+          # run_number alone is sufficient for uniqueness - it's unique per workflow file
+          # regardless of branch, never reused.
+          RELEASE="${RELEASE}.dev${RUN_NUMBER}"
           echo "version=$RELEASE" >> "$GITHUB_OUTPUT"
-          # Short form for the artifact name only: run number + sha already guarantee
-          # uniqueness, the branch slug is just for readability.
-          echo "artifact-name=${ARTIFACT_PREFIX}-${BASE_RELEASE}.dev${RUN_NUMBER}-${SHORT_SLUG}-${SHA7}" >> "$GITHUB_OUTPUT"
+          echo "artifact-name=${ARTIFACT_PREFIX}-${RELEASE}" >> "$GITHUB_OUTPUT"
         fi
 
         {
