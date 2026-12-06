@@ -95,6 +95,14 @@ on:
         required: false
         type: string
         default: ""
+      forgejo-oidc-audience:
+        description: >-
+          Push to a Forgejo registry with GitHub Actions' own OIDC token instead of the gh-pat
+          secret: the audience of the repo's github-oidc Authorized Integration. The caller needs
+          'permissions: id-token: write'.
+        required: false
+        type: string
+        default: ""
 
     secrets:
       gh-pat:
@@ -145,7 +153,12 @@ jobs:
           if [ -n "${{ inputs.dependency-repo }}" ] && [ -f "${{ inputs.dependency-path }}/pyproject.toml" ]; then
             pip install -e ./${{ inputs.dependency-path }}
           fi
-          pip install -e ./${{ inputs.checkout-path }}
+          # An installable package, or a plain app that only has a requirements.txt
+          if [ -f "${{ inputs.checkout-path }}/pyproject.toml" ]; then
+            pip install -e ./${{ inputs.checkout-path }}
+          elif [ -f "${{ inputs.checkout-path }}/requirements.txt" ]; then
+            pip install -r ./${{ inputs.checkout-path }}/requirements.txt
+          fi
 
       - name: Lint (ruff)
         working-directory: ${{ inputs.checkout-path }}
@@ -177,12 +190,19 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to registry
-        if: inputs.push == true
+        if: inputs.push == true && inputs.forgejo-oidc-audience == ''
         uses: docker/login-action@v3
         with:
           registry: ${{ inputs.registry }}
           username: ${{ inputs.registry-username || github.actor }}
           password: ${{ secrets.gh-pat }}
+
+      - name: Log in to Forgejo registry (GitHub OIDC)
+        if: inputs.push == true && inputs.forgejo-oidc-audience != ''
+        uses: ITlusions/ITL.Github/actions/forgejo-oidc-login@main
+        with:
+          audience: ${{ inputs.forgejo-oidc-audience }}
+          registry: ${{ inputs.registry }}
 
       - name: Resolve image tag
         id: set-tag
