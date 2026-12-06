@@ -13,9 +13,9 @@ Reference via `uses: ITlusions/ITL.Github/.github/workflows/<name>.yml@main`
 |---|---|---|
 | `_managed-detect-version.yml` | Determine semver version from branch/tags | [source](.github/workflows/_managed-detect-version.yml) |
 | `_managed-ci-python.yml` | Lint (ruff) + tests + wheel build. Optional `private-index: true` + `forgejo-oidc-audience` resolves dependencies only published to this org's own Forgejo registry, secretlessly via GitHub Actions' own OIDC token | [source](.github/workflows/_managed-ci-python.yml) |
-| `_managed-ci-docker.yml` | Lint + test + Docker build/push | [source](.github/workflows/_managed-ci-docker.yml) |
+| `_managed-ci-docker.yml` | Lint + test + Docker build/push. Works for an installable package or a plain `requirements.txt` app. Optional `forgejo-oidc-audience` pushes to a Forgejo registry secretlessly via GitHub OIDC | [source](.github/workflows/_managed-ci-docker.yml) |
 | `_managed-auto-tag.yml` | Semver patch auto-tag on main | [source](.github/workflows/_managed-auto-tag.yml) |
-| `_managed-docker-retag.yml` | Promote image by retagging (no rebuild) | [source](.github/workflows/_managed-docker-retag.yml) |
+| `_managed-docker-retag.yml` | Promote image by retagging (no rebuild). Optional `forgejo-oidc-audience` logs in to a Forgejo registry via GitHub OIDC | [source](.github/workflows/_managed-docker-retag.yml) |
 | `_managed-publish-pypi.yml` | Publish wheel to PyPI via OIDC | [source](.github/workflows/_managed-publish-pypi.yml) |
 | `_managed-release-gh.yml` | Create GitHub Release with assets | [source](.github/workflows/_managed-release-gh.yml) |
 | `_managed-claude-plugins-ci.yml` | Validate a Claude Code plugin/marketplace manifest | [source](.github/workflows/_managed-claude-plugins-ci.yml) |
@@ -31,6 +31,7 @@ Reference via `uses: ITlusions/ITL.Github/actions/<name>@main`
 |---|---|---|
 | `setup-python-env` | Python setup + pip install from requirements.txt | [source](actions/setup-python-env/action.yml) |
 | `detect-release-type` | Detect stable vs pre-release (rc/beta/alpha) | [source](actions/detect-release-type/action.yml) |
+| `forgejo-oidc-login` | `docker login` to a Forgejo registry with GitHub Actions' own OIDC token, no stored secret | [source](actions/forgejo-oidc-login/action.yml) |
 
 ## Quick Start
 
