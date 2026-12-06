@@ -7,7 +7,8 @@ name: Detect version (reusable)
 #   main branch   → next patch bump   : 0.1.3          (is-release=true)
 #   other branches → current + dev    : 0.1.2-feature-login.42-abc1234 (is-release=false)
 #
-# A baseversion in .metadata.json is an optional floor: if it is higher than the latest tag, the
+# A base version ('ARG BASE_VERSION=X.Y.Z' in the Dockerfile via the dockerfile input, or the
+# baseversion in .metadata.json) is an optional floor: if it is higher than the latest tag, the
 # base wins (main gets the base itself, other branches build on it). Without a usable base the
 # latest tag decides, and with no tag at all the version starts at initial-version (0.1.0).
 # A missing file, key or invalid value never fails the run.
@@ -36,6 +37,13 @@ on:
         required: false
         type: string
         default: "0.1.0"
+      dockerfile:
+        description: >-
+          Dockerfile with 'ARG BASE_VERSION=X.Y.Z' as the base version floor, for container image
+          repos. Takes precedence over metadata-file. A missing file or ARG is ignored.
+        required: false
+        type: string
+        default: ""
       metadata-file:
         description: >-
           JSON file with a 'baseversion' (X.Y.Z), the same floor _managed-auto-tag uses. When it is
@@ -90,14 +98,22 @@ jobs:
 
           # Optional base version floor (same rule as _managed-auto-tag). A missing file, a missing
           # key or an invalid value never fails the run: it is ignored and the latest tag decides.
+          # Source: 'ARG BASE_VERSION=X.Y.Z' in the Dockerfile when the dockerfile input is set,
+          # otherwise the baseversion in the metadata file.
           BASE=""
+          BASE_SOURCE=""
+          DOCKERFILE="${{ inputs.dockerfile }}"
           METADATA_FILE="${{ inputs.metadata-file }}"
-          if [ -f "$METADATA_FILE" ]; then
+          if [ -n "$DOCKERFILE" ] && [ -f "$DOCKERFILE" ]; then
+            BASE=$(grep -m 1 -E '^ARG[[:space:]]+BASE_VERSION=' "$DOCKERFILE" | cut -d= -f2- | tr -d "\"' \r" || true)
+            BASE_SOURCE="$DOCKERFILE"
+          elif [ -f "$METADATA_FILE" ]; then
             BASE=$(jq -r '.baseversion // empty' "$METADATA_FILE" 2>/dev/null || true)
-            if [ -n "$BASE" ] && [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::warning::ignoring baseversion '$BASE' in $METADATA_FILE: not X.Y.Z"
-              BASE=""
-            fi
+            BASE_SOURCE="$METADATA_FILE"
+          fi
+          if [ -n "$BASE" ] && [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::warning::ignoring base version '$BASE' in $BASE_SOURCE: not X.Y.Z"
+            BASE=""
           fi
 
           # Where the version starts, in order: the base when it is higher than the latest tag, the

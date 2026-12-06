@@ -6,6 +6,7 @@ name: Auto-tag semver patch (reusable)
 # Version rules:
 #   - Latest release (X.Y.Z) is the source; the patch is bumped.
 #   - No release, or baseversion in .metadata.json is higher than the release: start at baseversion.
+#     Container image repos can use 'ARG BASE_VERSION=X.Y.Z' in the Dockerfile instead (dockerfile input).
 #   - No usable baseversion (file, key or value missing or invalid): never an error, the latest
 #     release decides, and with no release either the version starts at 0.1.0.
 #
@@ -22,6 +23,11 @@ on:
         required: false
         type: string
         default: "v"
+      dockerfile:
+        description: "Dockerfile with 'ARG BASE_VERSION=X.Y.Z' as the base version, for container image repos. Takes precedence over metadata-file"
+        required: false
+        type: string
+        default: ""
       metadata-file:
         description: "JSON file with a 'baseversion' (X.Y.Z); defaults to 0.1.0 when the file is absent"
         required: false
@@ -65,6 +71,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PREFIX: ${{ inputs.tag-prefix }}
           METADATA_FILE: ${{ inputs.metadata-file }}
+          DOCKERFILE: ${{ inputs.dockerfile }}
           BUMP: ${{ !inputs.prerelease }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
@@ -73,13 +80,20 @@ jobs:
           # Optional base version floor. A missing file, a missing key or an invalid value never
           # fails the run: it falls back to 0.1.0, so the latest release decides, and with no
           # release at all the version starts at 0.1.0.
+          # Source: 'ARG BASE_VERSION=X.Y.Z' in the Dockerfile when the dockerfile input is set,
+          # otherwise the baseversion in the metadata file.
           BASE=""
-          if [ -f "$METADATA_FILE" ]; then
+          BASE_SOURCE=""
+          if [ -n "$DOCKERFILE" ] && [ -f "$DOCKERFILE" ]; then
+            BASE=$(grep -m 1 -E '^ARG[[:space:]]+BASE_VERSION=' "$DOCKERFILE" | cut -d= -f2- | tr -d "\"' \r" || true)
+            BASE_SOURCE="$DOCKERFILE"
+          elif [ -f "$METADATA_FILE" ]; then
             BASE=$(jq -r '.baseversion // empty' "$METADATA_FILE" 2>/dev/null || true)
-            if [ -n "$BASE" ] && [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::warning::ignoring baseversion '$BASE' in $METADATA_FILE: not X.Y.Z"
-              BASE=""
-            fi
+            BASE_SOURCE="$METADATA_FILE"
+          fi
+          if [ -n "$BASE" ] && [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::warning::ignoring base version '$BASE' in $BASE_SOURCE: not X.Y.Z"
+            BASE=""
           fi
           BASE="${BASE:-0.1.0}"
 
