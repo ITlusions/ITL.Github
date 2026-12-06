@@ -103,6 +103,11 @@ on:
         required: false
         type: string
         default: ""
+      build-args:
+        description: "Docker build-args, one KEY=VALUE per line (e.g. VERSION and VCS_REF for image labels)"
+        required: false
+        type: string
+        default: ""
 
     secrets:
       gh-pat:
@@ -222,5 +227,6 @@ jobs:
           file: ${{ (inputs.dependency-repo != '' || inputs.checkout-path != '') && format('{0}/{1}', inputs.checkout-path, inputs.dockerfile) || inputs.dockerfile }}
           push: ${{ inputs.push }}
           tags: ${{ steps.set-tag.outputs.image-tag }}
+          build-args: ${{ inputs.build-args }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
