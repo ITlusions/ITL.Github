@@ -6,6 +6,8 @@ name: Auto-tag semver patch (reusable)
 # Version rules:
 #   - Latest release (X.Y.Z) is the source; the patch is bumped.
 #   - No release, or baseversion in .metadata.json is higher than the release: start at baseversion.
+#   - No usable baseversion (file, key or value missing or invalid): never an error, the latest
+#     release decides, and with no release either the version starts at 0.1.0.
 #
 # Usage:
 #   jobs:
@@ -68,16 +70,18 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Base version floor; defaults to 0.1.0 when the metadata file is absent
+          # Optional base version floor. A missing file, a missing key or an invalid value never
+          # fails the run: it falls back to 0.1.0, so the latest release decides, and with no
+          # release at all the version starts at 0.1.0.
+          BASE=""
           if [ -f "$METADATA_FILE" ]; then
-            BASE=$(jq -er '.baseversion' "$METADATA_FILE")
-          else
-            BASE="0.1.0"
+            BASE=$(jq -r '.baseversion // empty' "$METADATA_FILE" 2>/dev/null || true)
+            if [ -n "$BASE" ] && [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::warning::ignoring baseversion '$BASE' in $METADATA_FILE: not X.Y.Z"
+              BASE=""
+            fi
           fi
-          if [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::baseversion '$BASE' in $METADATA_FILE is not X.Y.Z"
-            exit 1
-          fi
+          BASE="${BASE:-0.1.0}"
 
           # Latest published release (pre-releases and drafts are excluded by GitHub)
           if RELEASE_TAG=$(gh release view --json tagName --jq .tagName 2>/tmp/gh-release.err); then

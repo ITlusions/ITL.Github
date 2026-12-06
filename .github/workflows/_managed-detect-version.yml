@@ -7,6 +7,11 @@ name: Detect version (reusable)
 #   main branch   → next patch bump   : 0.1.3          (is-release=true)
 #   other branches → current + dev    : 0.1.2-feature-login.42-abc1234 (is-release=false)
 #
+# A baseversion in .metadata.json is an optional floor: if it is higher than the latest tag, the
+# base wins (main gets the base itself, other branches build on it). Without a usable base the
+# latest tag decides, and with no tag at all the version starts at initial-version (0.1.0).
+# A missing file, key or invalid value never fails the run.
+#
 # Outputs:
 #   version   — full version string  : 0.1.3  /  0.1.2-feature-login.42+abc1234
 #   image-tag — Docker-safe version  : 0.1.3  /  0.1.2-feature-login.42-abc1234  (no +)
@@ -31,6 +36,13 @@ on:
         required: false
         type: string
         default: "0.1.0"
+      metadata-file:
+        description: >-
+          JSON file with a 'baseversion' (X.Y.Z), the same floor _managed-auto-tag uses. When it is
+          higher than the latest tag, the base version wins. Ignored when the file is absent.
+        required: false
+        type: string
+        default: ".metadata.json"
 
     outputs:
       version:
@@ -76,16 +88,41 @@ jobs:
             | sort -V \
             | tail -n 1)
 
+          # Optional base version floor (same rule as _managed-auto-tag). A missing file, a missing
+          # key or an invalid value never fails the run: it is ignored and the latest tag decides.
+          BASE=""
+          METADATA_FILE="${{ inputs.metadata-file }}"
+          if [ -f "$METADATA_FILE" ]; then
+            BASE=$(jq -r '.baseversion // empty' "$METADATA_FILE" 2>/dev/null || true)
+            if [ -n "$BASE" ] && [[ ! "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::warning::ignoring baseversion '$BASE' in $METADATA_FILE: not X.Y.Z"
+              BASE=""
+            fi
+          fi
+
+          # Where the version starts, in order: the base when it is higher than the latest tag, the
+          # latest tag, then the initial version when nothing is tagged yet. START_AT_CURRENT means
+          # CURRENT is itself the next version (nothing released at or above it), otherwise bump it.
+          START_AT_CURRENT=false
           if [ -z "$LATEST" ]; then
-            CURRENT="${{ inputs.initial-version }}"
+            CURRENT="${BASE:-${{ inputs.initial-version }}}"
+            START_AT_CURRENT=true
           else
             CURRENT="${LATEST#$PREFIX}"
+            if [ -n "$BASE" ] && [ "$(printf '%s\n%s\n' "$BASE" "$CURRENT" | sort -V | tail -n 1)" != "$CURRENT" ]; then
+              CURRENT="$BASE"
+              START_AT_CURRENT=true
+            fi
           fi
 
           MAJOR=$(echo "$CURRENT" | cut -d. -f1)
           MINOR=$(echo "$CURRENT" | cut -d. -f2)
           PATCH=$(echo "$CURRENT" | cut -d. -f3)
-          NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          if [ "$START_AT_CURRENT" = "true" ]; then
+            NEXT="$CURRENT"
+          else
+            NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
 
           SHA_SHORT="${GITHUB_SHA:0:7}"
           RUN="${GITHUB_RUN_NUMBER}"
