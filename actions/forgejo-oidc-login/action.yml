@@ -1,0 +1,24 @@
+name: Forgejo registry login (GitHub OIDC)
+description: >
+  Log in to a Forgejo container registry using GitHub Actions' OIDC token. No stored secret:
+  Forgejo trusts the repo's github-oidc Authorized Integration for the given audience.
+  The calling job needs `permissions: id-token: write`.
+
+inputs:
+  audience:
+    description: "Audience of the repo's Authorized Integration on Forgejo (status.audience of its CIIntegration)"
+    required: true
+  registry:
+    description: "Forgejo registry host"
+    required: false
+    default: "git.itlusions.com"
+
+runs:
+  using: composite
+  steps:
+    - name: Log in to ${{ inputs.registry }}
+      shell: bash
+      env:
+        FORGEJO_OIDC_AUDIENCE: ${{ inputs.audience }}
+        REGISTRY: ${{ inputs.registry }}
+      run: python3 "$GITHUB_ACTION_PATH/login.py"
