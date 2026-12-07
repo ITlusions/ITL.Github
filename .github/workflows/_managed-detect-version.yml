@@ -28,7 +28,11 @@ on:
   workflow_call:
     inputs:
       tag-prefix:
-        description: "Tag prefix, e.g. 'v'"
+        description: >-
+          Tag prefix, optional. Default 'v' gives v1.2.3; an empty string gives 1.2.3; a component prefix such as
+          'ci-portal/v' gives ci-portal/v1.2.3, so one repo can release several components. Only tags with exactly
+          this prefix are read as the current version. Use the same value in detect-version and auto-tag. A tag
+          with a slash cannot be a Docker image tag: use the plain version output for that.
         required: false
         type: string
         default: "v"
