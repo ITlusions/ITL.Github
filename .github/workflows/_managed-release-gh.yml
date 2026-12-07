@@ -77,7 +77,9 @@ jobs:
         id: meta
         run: |
           TAG="${{ inputs.tag }}"
-          VERSION="${TAG#v}"
+          # Tags may carry a component prefix (ci-portal/v0.2.3): keep only the version for the pre-release check
+          VERSION="${TAG##*/}"
+          VERSION="${VERSION#v}"
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           if [ "${{ inputs.prerelease }}" = "true" ] || echo "$VERSION" | grep -qE '-(alpha|beta|rc)\.';
           then
