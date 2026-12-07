@@ -31,7 +31,7 @@ Reference via `uses: ITlusions/ITL.Github/actions/<name>@main`
 |---|---|---|
 | `setup-python-env` | Python setup + pip install from requirements.txt | [source](actions/setup-python-env/action.yml) |
 | `detect-release-type` | Detect stable vs pre-release (rc/beta/alpha) | [source](actions/detect-release-type/action.yml) |
-| `forgejo-oidc-login` | `docker login` to a Forgejo registry with GitHub Actions' own OIDC token, no stored secret | [source](actions/forgejo-oidc-login/action.yml) |
+| `forgejo-oidc-login` | Log in to a Forgejo registry with GitHub Actions' own OIDC token, no stored secret and no `docker login` credential warning | [source](actions/forgejo-oidc-login/action.yml) |
 
 ## Quick Start
 
