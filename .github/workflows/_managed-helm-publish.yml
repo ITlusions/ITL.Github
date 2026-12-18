@@ -118,6 +118,15 @@ jobs:
           echo "No CI run found for $COMMIT_SHA; refusing to publish" >&2
           exit 1
 
+      # Full history and tags are needed to derive the version and to check for existing release tags.
+      # The checkout comes before the artifact download: into an empty workspace it deletes everything
+      # that is already there, which wiped the downloaded dist/.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit-sha }}
+          fetch-depth: 0
+
       - name: Download chart artifact from CI run
         if: steps.find-run.outputs.run-id != ''
         uses: actions/download-artifact@v8
@@ -126,13 +135,6 @@ jobs:
           path: dist/
           run-id: ${{ steps.find-run.outputs.run-id }}
           github-token: ${{ github.token }}
-
-      # Full history and tags are needed to derive the version and to check for existing release tags.
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.commit-sha }}
-          fetch-depth: 0
 
       
       # Runs after checkout so that the chart's .ciconfig at the published commit is available.
