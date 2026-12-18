@@ -12,6 +12,7 @@ Each test has an ID in the form `TC-<AREA>-<NNN>`. `TC` is the tracking prefix, 
 | CFG | Chart .ciconfig settings | test_chart_config.py |
 | COST | Pipeline cost estimate | test_pipeline_cost.py |
 | CRR | Chart requirement runner | test_chart_requirements.py |
+| CSN | Chart scan | test_chart_scan.py |
 | DOC | Example page generation | test_example_docs.py |
 | EXC | Chart exception files | test_chart_exceptions.py |
 | HLM | Helm dependency handling | test_helm_client.py |
@@ -71,6 +72,13 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | --- | --- | --- | --- | --- |
 | TC-CRR-001 | CLI | A chart meeting every shared requirement passes the runner | test_chart_requirements.py | ChartRequirementRunnerTest.test_complete_chart_passes |
 | TC-CRR-002 | CLI | A chart whose README has too few words fails the runner | test_chart_requirements.py | ChartRequirementRunnerTest.test_short_readme_fails |
+
+### CSN - Chart scan
+
+| ID | Scope | Title | File | Test |
+| --- | --- | --- | --- | --- |
+| TC-CSN-001 | CLI | A chart that renders no resources with its default values is skipped by every scanner | test_chart_scan.py | ChartScannerEmptyRenderTest.test_empty_render_is_skipped |
+| TC-CSN-002 | CLI | A chart that renders resources is still scanned | test_chart_scan.py | ChartScannerEmptyRenderTest.test_render_with_resources_is_scanned |
 
 ### DOC - Example page generation
 

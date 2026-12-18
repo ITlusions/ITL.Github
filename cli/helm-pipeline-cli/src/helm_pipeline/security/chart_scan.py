@@ -66,6 +66,9 @@ class ChartScanner:
         scan_report = ScanReport(output)
         scan_report.clear()
         manifest = self.renderer.render(chart)
+        if not self.has_resources(manifest):
+            LOGGER.warning('%s: the chart renders no resources with its default values; nothing to scan', name)
+            return
         if trivy_enabled:
             self.trivy_config_scan(name, scan_report, manifest, output)
         if kubescape_enabled:
@@ -73,6 +76,12 @@ class ChartScanner:
             self.kubescape.scan(scan_report, manifest, output, kubescape_exceptionfile)
         if trivy_enabled:
             self.trivy_image_scan(name, scan_report, manifest, output)
+
+    @staticmethod
+    def has_resources(manifest):
+        """Return whether the rendered manifest holds at least one Kubernetes resource."""
+        documents = yaml.safe_load_all(Path(manifest).read_text(encoding='utf-8'))
+        return any(document for document in documents)
 
     def trivy_config_scan(self, name, scan_report, manifest, output):
         """Run the Trivy configuration scan, honoring the chart's Trivy exception file."""
