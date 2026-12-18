@@ -1,5 +1,8 @@
 scope: CLI
 areas:
+  test_chart_scan.py:
+    code: CSN
+    name: Chart scan
   test_chart_requirements.py:
     code: CRR
     name: Chart requirement runner
