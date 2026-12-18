@@ -35,10 +35,20 @@ class HelmClient:
         self.catalog = catalog
 
     def add_repositories(self):
-        """Register and refresh the Helm repositories that charts depend on."""
+        """Register and refresh the Helm repositories that charts depend on.
+
+        A repository that cannot be added is skipped with a warning, so one unreachable upstream does not stop
+        every chart. A chart that needs it still fails when its dependencies are built.
+        """
+        added = 0
         for name, url in HELM_REPOSITORIES.items():
-            self.commands.run(['helm', 'repo', 'add', name, url, '--force-update'])
-        self.commands.run(['helm', 'repo', 'update'])
+            result = self.commands.run(['helm', 'repo', 'add', name, url, '--force-update'], check=False)
+            if result.returncode == 0:
+                added += 1
+            else:
+                LOGGER.warning('Helm repository %s (%s) could not be added and is skipped', name, url)
+        if added:
+            self.commands.run(['helm', 'repo', 'update'])
 
     def dependencies(self, chart, cwd=None):
         """Build chart dependencies from Chart.lock, re-resolving them when the lock file is missing or out of sync."""
