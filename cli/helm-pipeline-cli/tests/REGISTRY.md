@@ -111,6 +111,8 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | TC-HLM-001 | CLI | A Chart.lock in sync with Chart.yaml is used directly with helm dependency build | test_helm_client.py | HelmClientDependenciesTest.test_dependency_build_uses_lock_file_when_it_is_in_sync |
 | TC-HLM-002 | CLI | A Chart.lock out of sync with Chart.yaml is regenerated with helm dependency update instead of failing | test_helm_client.py | HelmClientDependenciesTest.test_out_of_sync_lock_file_is_regenerated_with_dependency_update |
 | TC-HLM-003 | CLI | A chart without Chart.lock resolves its dependencies with helm dependency update | test_helm_client.py | HelmClientDependenciesTest.test_missing_lock_file_falls_back_to_dependency_update |
+| TC-HLM-004 | CLI | A Helm repository that cannot be added is skipped and the other repositories are still added and updated | test_helm_client.py | HelmClientDependenciesTest.test_unreachable_repository_is_skipped |
+| TC-HLM-005 | CLI | No helm repo update runs when every Helm repository fails to be added | test_helm_client.py | HelmClientDependenciesTest.test_repository_update_is_skipped_when_no_repository_was_added |
 
 ### KND - Kind test configuration
 
