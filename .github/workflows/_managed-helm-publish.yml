@@ -106,7 +106,7 @@ jobs:
           CI_WORKFLOW: ${{ inputs.ci-workflow-name }}
         run: |
           # Any completed run is accepted: a failing chart elsewhere in the run must not block this chart.
-          run_id=$(gh run list --commit "$COMMIT_SHA" --workflow "$CI_WORKFLOW" \
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --commit "$COMMIT_SHA" --workflow "$CI_WORKFLOW" \
             --status completed --limit 1 --json databaseId --jq '.[0].databaseId // ""')
           echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
 
