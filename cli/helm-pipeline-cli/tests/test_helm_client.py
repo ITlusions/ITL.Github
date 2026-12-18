@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from helm_pipeline.charts.catalog import ChartCatalog
-from helm_pipeline.charts.helm import HelmClient
+from helm_pipeline.charts.helm import HELM_REPOSITORIES, HelmClient
 from helm_pipeline.core.commands import CommandRunner
 from case import test_case
 
@@ -66,6 +66,20 @@ class HelmClientDependenciesTest(unittest.TestCase):
         client, runner = self.client([0])
         client.dependencies('charts/example')
         self.assertEqual(runner.calls, [['helm', 'dependency', 'update']])
+
+    @test_case('TC-HLM-004', 'A Helm repository that cannot be added is skipped and the other repositories are still added and updated')
+    def test_unreachable_repository_is_skipped(self):
+        """Test that a Helm repository that cannot be added is skipped and the other repositories are still added and updated."""
+        client, runner = self.client([1])
+        client.add_repositories()
+        self.assertEqual(runner.calls, [['helm', 'repo', 'add']] * len(HELM_REPOSITORIES) + [['helm', 'repo', 'update']])
+
+    @test_case('TC-HLM-005', 'No helm repo update runs when every Helm repository fails to be added')
+    def test_repository_update_is_skipped_when_no_repository_was_added(self):
+        """Test that no helm repo update runs when every Helm repository fails to be added."""
+        client, runner = self.client([1] * len(HELM_REPOSITORIES))
+        client.add_repositories()
+        self.assertEqual(runner.calls, [['helm', 'repo', 'add']] * len(HELM_REPOSITORIES))
 
 
 if __name__ == '__main__':
