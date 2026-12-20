@@ -124,9 +124,15 @@ jobs:
           CHART_PATH: ${{ inputs.chart-path }}
 
       - name: Lint chart
-        run: helm lint --strict "$CHART_PATH"
         env:
           CHART_PATH: ${{ inputs.chart-path }}
+          VALUES_FILES: ${{ needs.config.outputs.values-files || inputs.values-files }}
+        run: |
+          args=()
+          while IFS= read -r file; do
+            if [ -n "$file" ]; then args+=(-f "$file"); fi
+          done <<< "$VALUES_FILES"
+          helm lint --strict "$CHART_PATH" "${args[@]}"
 
       - name: Render chart
         env:
