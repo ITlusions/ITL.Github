@@ -52,6 +52,9 @@ jobs:
   test-build:
     name: Test and build (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -75,8 +78,28 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      - name: Get Forgejo package read token (GitHub OIDC)
+        if: vars.FORGEJO_OIDC_AUDIENCE != ''
+        env:
+          FORGEJO_OIDC_AUDIENCE: ${{ vars.FORGEJO_OIDC_AUDIENCE }}
+        run: |
+          TOKEN=$(python3 -c '
+          import json, os, urllib.parse, urllib.request
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=" + urllib.parse.quote(os.environ["FORGEJO_OIDC_AUDIENCE"], safe="")
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+          print(json.loads(urllib.request.urlopen(req).read())["value"])
+          ')
+          echo "::add-mask::$TOKEN"
+          echo "FORGEJO_READ_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
       - name: Install plugin
-        run: python -m pip install -e "${{ inputs.plugin-path }}${{ inputs.install-extras }}"
+        run: |
+          # Adds the Forgejo index only when the token step ran. Public PyPI stays the default index;
+          # the Forgejo index adds the internal itl-* packages, and pip picks the highest matching version.
+          if [ -n "$FORGEJO_READ_TOKEN" ]; then
+            export PIP_EXTRA_INDEX_URL="https://oidc:${FORGEJO_READ_TOKEN}@git.itlusions.com/api/packages/ITlusions/pypi/simple/"
+          fi
+          python -m pip install -e "${{ inputs.plugin-path }}${{ inputs.install-extras }}"
 
       - name: Run tests
         run: |
