@@ -5,7 +5,6 @@ from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
 HELM_REPOSITORIES = {
-    'istio': 'https://istio-release.storage.googleapis.com/charts',
     'prometheus-community': 'https://prometheus-community.github.io/helm-charts',
     'stakater': 'https://stakater.github.io/stakater-charts',
     'csi': 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts',
