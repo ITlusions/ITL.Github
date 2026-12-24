@@ -157,7 +157,7 @@ jobs:
         if: ${{ (needs.config.outputs.kubeconform || format('{0}', inputs.kubeconform)) == 'true' }}
         env:
           KUBE_VERSION: ${{ needs.config.outputs.kube-version || inputs.kube-version }}
-        run: kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" rendered.yaml
+        run: kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" -schema-location default -schema-location "https://raw.githubusercontent.com/ITlusions/ITL.Github/main/schemas/crd/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" rendered.yaml
 
   # Disabled unless the chart sets kind-test in its .ciconfig file. Each scenario runs as its own matrix job,
   # with its own runner and kind cluster.
