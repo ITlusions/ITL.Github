@@ -40,15 +40,15 @@ class HelmClient:
         A repository that cannot be added is skipped with a warning, so one unreachable upstream does not stop
         every chart. A chart that needs it still fails when its dependencies are built.
         """
-        added = 0
+        added = []
         for name, url in HELM_REPOSITORIES.items():
             result = self.commands.run(['helm', 'repo', 'add', name, url, '--force-update'], check=False)
             if result.returncode == 0:
-                added += 1
+                added.append(name)
             else:
                 LOGGER.warning('Helm repository %s (%s) could not be added and is skipped', name, url)
         if added:
-            self.commands.run(['helm', 'repo', 'update'])
+            self.commands.run(['helm', 'repo', 'update', *added])
 
     def dependencies(self, chart, cwd=None):
         """Build chart dependencies from Chart.lock, re-resolving them when the lock file is missing or out of sync."""
