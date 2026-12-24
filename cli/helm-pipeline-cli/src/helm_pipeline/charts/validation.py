@@ -13,6 +13,12 @@ CRD_SCHEMA_LOCATION = (
     'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/'
     '{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 )
+# Schemas for CRDs that the datreeio catalog does not cover (CloudNativePG, Keycloak operator).
+# Generated from the CRDs running in the cluster; see schemas/crd/README.md.
+LOCAL_CRD_SCHEMA_LOCATION = (
+    'https://raw.githubusercontent.com/ITlusions/ITL.Github/main/schemas/crd/'
+    '{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+)
 
 
 class ChartValidator:
@@ -70,5 +76,6 @@ class ChartValidator:
             output.write_text(rendered, encoding='utf-8')
             self.commands.run([
                 'kubeconform', '-summary', '-schema-location', 'default',
-                '-schema-location', CRD_SCHEMA_LOCATION, '-skip', 'CustomResourceDefinition', output,
+                '-schema-location', CRD_SCHEMA_LOCATION,
+                '-schema-location', LOCAL_CRD_SCHEMA_LOCATION, '-skip', 'CustomResourceDefinition', output,
             ])
