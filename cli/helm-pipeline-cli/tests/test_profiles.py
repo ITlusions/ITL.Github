@@ -227,6 +227,31 @@ class ProfileTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     SecurityProfiles(self.root).effective(chart)
 
+    @test_case('TC-PRF-015', 'A container cannot override the pod seccomp profile or non-root setting')
+    def test_container_overrides(self):
+        """Test that container level settings are checked, also on init containers."""
+        for key in ('containers', 'initContainers'):
+            workload = compliant_deployment()
+            spec = workload['spec']['template']['spec']
+            container = dict(spec['containers'][0], name='loose')
+            container['securityContext'] = dict(container['securityContext'],
+                                                seccompProfile={'type': 'Unconfined'}, runAsNonRoot=False)
+            spec[key] = spec.get(key, []) + [container]
+            problems = ProfileChecker().problems('high', [workload, DEFAULT_DENY])
+            self.assertEqual(len(problems), 2, problems)
+
+    @test_case('TC-PRF-016', 'A NetworkPolicy that allows everything fails next to a default-deny policy')
+    def test_allow_all_policy(self):
+        """Test allow-all rules and that limited rules stay accepted."""
+        def check(spec):
+            policy = {'kind': 'NetworkPolicy', 'metadata': {'name': 'extra'}, 'spec': spec}
+            return ProfileChecker().problems('high', [compliant_deployment(), DEFAULT_DENY, policy])
+        for spec in ({'ingress': [{}]}, {'egress': [{'to': []}]}, {'ingress': [{'from': [{'namespaceSelector': {}}]}]},
+                     {'egress': [{'to': [{'ipBlock': {'cidr': '0.0.0.0/0'}}]}]}):
+            self.assertTrue(check(spec), spec)
+        for spec in ({'egress': [{'ports': [{'port': 53}]}]}, {'ingress': [{'from': [{'podSelector': {}}]}]}):
+            self.assertEqual(check(spec), [], spec)
+
 
 if __name__ == '__main__':
     unittest.main()

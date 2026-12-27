@@ -79,6 +79,83 @@ class BaseRefTest(unittest.TestCase):
         self.commit()
         self.assertEqual(len(exceptions.applied_kubescape('demo')), 1)
 
+    def problem(self, name='demo'):
+        return SecurityProfiles(self.root).lowering(self.root / 'charts' / name)
+
+    @test_case('TC-REF-005', 'Removing or lowering the annotation keeps the level and fails the change')
+    def test_annotation_from_base(self):
+        """Test that the base annotation counts and that an admin entry authorises the lowering."""
+        self.write('charts/demo/Chart.yaml', 'name: demo\nannotations:\n  security-profile: high\n')
+        self.commit()
+        self.assertIsNone(self.problem())
+        for text in ('name: demo\n', 'name: demo\nannotations:\n  security-profile: "2"\n'):
+            self.write('charts/demo/Chart.yaml', text)
+            self.assertEqual(self.level(), 'high')
+            self.assertIn('from 3 (high)', self.problem())
+        self.write('security/security-profiles.yaml', 'minimum:\n  demo: 2\n')
+        self.assertIsNone(self.problem())
+        self.assertEqual(self.level(), 'high')
+
+    def assert_rename_keeps(self, old, new, level):
+        (self.root / 'charts' / old).rename(self.root / 'charts' / new)
+        self.write(f'charts/{new}/Chart.yaml', f'name: {new}\n')
+        self.assertEqual(SecurityProfiles(self.root).effective(self.root / 'charts' / new), level)
+        self.assertIn('lowers', self.problem(new))
+        self.assertIsNone(self.problem('plain'))
+
+    @test_case('TC-REF-006', 'A renamed chart keeps the level of its admin minimum')
+    def test_renamed_chart_with_minimum(self):
+        """Test that a new directory takes over the admin minimum of a chart that is gone."""
+        self.write('security/security-profiles.yaml', 'minimum:\n  demo: high\n')
+        self.write('charts/plain/Chart.yaml', 'name: plain\n')
+        self.commit()
+        self.assert_rename_keeps('demo', 'fresh', 'high')
+
+    @test_case('TC-REF-007', 'A renamed chart keeps the level of its annotation')
+    def test_renamed_chart_with_annotation(self):
+        """Test that a new directory takes over the annotation of a chart that is gone."""
+        self.write('charts/noted/Chart.yaml', 'name: noted\nannotations:\n  security-profile: standard\n')
+        self.write('charts/plain/Chart.yaml', 'name: plain\n')
+        self.commit()
+        self.assert_rename_keeps('noted', 'other', 'standard')
+
+    @test_case('TC-REF-008', 'A chart moved into the directory of another chart keeps its level')
+    def test_chart_moved_over_another(self):
+        """Test that a directory whose chart name changes takes over the level of the vanished chart."""
+        self.write('charts/noted/Chart.yaml', 'name: noted\nannotations:\n  security-profile: high\n')
+        self.commit()
+        (self.root / 'charts' / 'noted' / 'Chart.yaml').unlink()
+        self.write('charts/demo/Chart.yaml', 'name: noted\n')
+        self.assertEqual(self.level(), 'high')
+        self.assertIn('lowers', self.problem())
+
+    @test_case('TC-REF-009', 'A lowering change fails the chart scan')
+    def test_scan_fails_on_lowering(self):
+        """Test that the scan reports the lowering, also for a chart that is not rendered."""
+        self.write('charts/demo/Chart.yaml', 'name: demo\ntype: library\nannotations:\n  security-profile: high\n')
+        self.commit()
+        self.write('charts/demo/Chart.yaml', 'name: demo\ntype: library\n')
+        with self.assertRaisesRegex(RuntimeError, 'violation'):
+            SecurityPipeline(self.root).scan_chart('demo')
+
+    @test_case('TC-REF-010', 'An exclusion on the integration branch counts for the release only once main has it')
+    def test_release_pull_request_exclusions(self):
+        """Test the documented order: an exclusion lands on main before the release pull request."""
+        self.write('security/security-profiles.yaml', 'default: standard\n')
+        self.commit()
+        self.git('checkout', '-q', '-b', 'develop')
+        exclusion = ('kubescape:\n  - name: x\n    owner: me\n    expires: 2999-01-01\n    request: T-1\n'
+                     '    posturePolicies:\n      - controlID: C-0013\n')
+        self.write('charts/demo/exceptions.yaml', exclusion)
+        self.commit()
+        exceptions = SecurityPipeline(self.root).charts.exceptions
+        self.assertEqual(exceptions.applied_kubescape('demo'), [])
+        self.git('checkout', '-q', 'main')
+        self.write('charts/demo/exceptions.yaml', exclusion)
+        self.commit()
+        self.git('checkout', '-q', 'develop')
+        self.assertEqual(len(exceptions.applied_kubescape('demo')), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

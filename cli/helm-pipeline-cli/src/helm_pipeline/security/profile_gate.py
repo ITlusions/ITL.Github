@@ -41,8 +41,22 @@ class ProfileGate:
         LOGGER.info('%s: security level %s', name, display(level))
         self.github.append_table(f'Security level: {name}', ['Chart', 'Level'], [(name, display(level))])
 
+    def lowering_problems(self, chart):
+        """Return the problem of a change that lowers the level of a chart, as a list."""
+        problem = SecurityProfiles(self.root).lowering(self.root / chart)
+        return [problem] if problem else []
+
+    def renders(self, chart, manifest):
+        """Yield the manifests to check: the default render, then as an upgrade and with the values-files."""
+        yield manifest
+        yield self.renderer.render_variant(chart, 'upgrade', upgrade=True)
+        values = self.config.load(chart).get('values-files') or []
+        if values:
+            yield self.renderer.render_variant(chart, 'values', values=values)
+            yield self.renderer.render_variant(chart, 'values-upgrade', values=values, upgrade=True)
+
     def manifest_problems(self, level, chart, manifest):
-        """Return the problems of the default render and of the render with the chart's values-files.
+        """Return the problems of every render of a chart.
 
         Args:
             level: Effective security level.
@@ -52,12 +66,8 @@ class ProfileGate:
         if not at_least(level, 'standard'):
             return []
         checker = ProfileChecker(SecurityProfiles(self.root).spiffe_prefix)
-        manifests = [manifest]
-        values = self.config.load(chart).get('values-files') or []
-        if values:
-            manifests.append(self.renderer.render_with(chart, values))
         problems = []
-        for index, path in enumerate(manifests):
+        for index, path in enumerate(self.renders(chart, manifest)):
             documents = [doc for doc in yaml.safe_load_all(Path(path).read_text(encoding='utf-8')) if doc]
             if index == 0 and not documents:
                 problems.append('the chart renders no resources with its default values, so it cannot be verified')

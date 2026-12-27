@@ -71,6 +71,11 @@ def at_least(level, floor):
     return LEVELS.index(level) >= LEVELS.index(floor)
 
 
+def highest(*levels):
+    """Return the highest of the given levels."""
+    return max(levels, key=LEVELS.index)
+
+
 def controls_for(level):
     """Return the scanner controls a level requires, including those of the levels below it."""
     text = resources.files('helm_pipeline').joinpath('config.yaml').read_text(encoding='utf-8')
@@ -113,10 +118,11 @@ class AdminFile:
 
 
 class SecurityProfiles:
-    """Resolve the effective security level of a chart from the admin file and the chart's own annotation.
+    """Resolve the security level of a chart from the admin file and the chart's Chart.yaml.
 
-    The admin file is read from the checkout and, when there is one, from the base revision. The stricter
-    minimum wins, so a branch can raise a level but not lower it.
+    Both are read from the checkout and, when there is one, from the base revision. The stricter level wins,
+    so a change cannot lower the level that judges it, and lowering() reports a change that would lower it
+    once merged.
     """
 
     def __init__(self, repository, base=None):
@@ -130,32 +136,74 @@ class SecurityProfiles:
             ValueError: When a version of the file is invalid.
             RuntimeError: When the file exists in the base revision but cannot be read.
         """
-        base = BaseRef(repository) if base is None else base
-        path = Path(repository) / PROFILE_FILE
-        head = AdminFile(path.read_text(encoding='utf-8') if path.is_file() else None, PROFILE_FILE)
-        approved = AdminFile(base.read(PROFILE_FILE), f'{base.name}:{PROFILE_FILE}')
-        # The base revision comes first: its settings take precedence.
-        self.files = (approved, head)
-        self.spiffe_prefix = approved.spiffe_prefix or head.spiffe_prefix
-        self.annotations = {ANNOTATION} | {item.annotation for item in self.files if item.annotation}
+        self.repository = Path(repository)
+        self.base = BaseRef(repository) if base is None else base
+        path = self.repository / PROFILE_FILE
+        self.head = AdminFile(path.read_text(encoding='utf-8') if path.is_file() else None, PROFILE_FILE)
+        self.approved = AdminFile(self.base.read(PROFILE_FILE), f'{self.base.name}:{PROFILE_FILE}')
+        self.spiffe_prefix = self.approved.spiffe_prefix or self.head.spiffe_prefix
+        self.annotations = {ANNOTATION} | {item.annotation for item in (self.approved, self.head) if item.annotation}
 
     def minimum(self, chart):
         """Return the admin minimum of a chart."""
-        return max((item.level_for(chart) for item in self.files), key=LEVELS.index)
+        return highest(self.approved.level_for(chart), self.head.level_for(chart))
 
-    def declared(self, chart_dir):
-        """Return the highest level in the chart's annotations, or None when the chart declares none."""
-        path = Path(chart_dir) / 'Chart.yaml'
-        if not path.is_file():
-            return None
-        annotations = at(load_yaml(path.read_text(encoding='utf-8')), 'annotations') or {}
-        levels = [level_of(annotations[key], f'{chart_dir}/Chart.yaml')
-                  for key in sorted(self.annotations) if key in annotations]
-        return max(levels, key=LEVELS.index) if levels else None
+    def annotated(self, metadata, source):
+        """Return the highest level in the annotations of parsed Chart.yaml content, or basic without one."""
+        annotations = at(metadata, 'annotations') or {}
+        return highest('basic', *(level_of(annotations[key], source)
+                                  for key in sorted(self.annotations) if key in annotations))
+
+    def head_metadata(self, name):
+        """Return the parsed Chart.yaml of a chart in the checkout, or None when it has none."""
+        path = self.repository / 'charts' / name / 'Chart.yaml'
+        return load_yaml(path.read_text(encoding='utf-8')) if path.is_file() else None
+
+    def base_metadata(self, name):
+        """Return the parsed Chart.yaml of a chart in the base revision, or None when it has none."""
+        text = self.base.read(f'charts/{name}/Chart.yaml')
+        return None if text is None else load_yaml(text)
+
+    def declared(self, name):
+        """Return the level of the chart's own annotation in the checkout."""
+        return self.annotated(self.head_metadata(name), f'charts/{name}/Chart.yaml')
+
+    def earlier(self, name):
+        """Return the level that the chart's content had in the base revision.
+
+        That is the annotation of the same directory. A new directory, or one that now holds a chart with
+        another name, can be a renamed chart, so it also takes over the level of every chart that is gone
+        from its directory since the base revision.
+        """
+        before = self.base_metadata(name)
+        level = 'basic' if before is None else self.annotated(before, f'{self.base.name}:charts/{name}/Chart.yaml')
+        current = self.head_metadata(name)
+        if current is None or (before is not None and at(before, 'name') == at(current, 'name')):
+            return level
+        for other in self.base.chart_names():
+            gone = None if other == name else self.base_metadata(other)
+            if gone is None or at(self.head_metadata(other), 'name') == at(gone, 'name'):
+                continue
+            annotated = self.annotated(gone, f'{self.base.name}:charts/{other}/Chart.yaml')
+            level = highest(level, self.minimum(other), annotated)
+        return level
 
     def effective(self, chart_dir):
-        """Return the higher of the admin minimum and the declared level; a lower declared level has no effect."""
-        chart_dir = Path(chart_dir)
-        minimum = self.minimum(chart_dir.name)
-        declared = self.declared(chart_dir)
-        return minimum if declared is None else max(minimum, declared, key=LEVELS.index)
+        """Return the level a chart is held to: the highest of minimum, annotation and earlier level."""
+        name = Path(chart_dir).name
+        return highest(self.minimum(name), self.declared(name), self.earlier(name))
+
+    def lowering(self, chart_dir):
+        """Return the problem of a change that would leave a chart below its earlier level, or None.
+
+        An administrator authorises a lower level by naming the chart under minimum in the admin file.
+        """
+        name = Path(chart_dir).name
+        if name in self.head.minimum:
+            return None
+        before = self.earlier(name)
+        after = highest(self.head.level_for(name), self.declared(name))
+        if at_least(after, before):
+            return None
+        return (f'this change lowers the security level from {display(before)} to {display(after)}; '
+                f'restore it, or have an administrator set minimum.{name} in {PROFILE_FILE}')

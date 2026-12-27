@@ -54,6 +54,14 @@ def is_long_running(workload):
     return pod_spec(workload).get('restartPolicy', 'Always') == 'Always'
 
 
+def is_every_peer(peer):
+    """Return whether a NetworkPolicy peer matches every namespace or every address."""
+    if peer.get('namespaceSelector') == {} and not peer.get('podSelector'):
+        return True
+    block = peer.get('ipBlock') or {}
+    return block.get('cidr') in ('0.0.0.0/0', '::/0') and not block.get('except')
+
+
 class ProfileChecker:
     """Check rendered manifests against the controls of a security level."""
 
@@ -89,7 +97,8 @@ class ProfileChecker:
                     found.append(f'{name}: readOnlyRootFilesystem must be true')
                 if 'ALL' not in (at(context, 'capabilities', 'drop') or []):
                     found.append(f'{name}: capabilities must drop ALL')
-                if context.get('runAsNonRoot') is not True and at(pod, 'securityContext', 'runAsNonRoot') is not True:
+                # A container setting overrides the pod setting.
+                if context.get('runAsNonRoot', at(pod, 'securityContext', 'runAsNonRoot')) is not True:
                     found.append(f'{name}: runAsNonRoot must be true')
                 if any(at(container, 'resources', 'limits', key) is None for key in ('cpu', 'memory')):
                     found.append(f'{name}: cpu and memory limits are required')
@@ -106,7 +115,15 @@ class ProfileChecker:
                 found.append(f'{label(workload)}: automountServiceAccountToken must be false')
             if at(pod, 'securityContext', 'seccompProfile', 'type') != 'RuntimeDefault':
                 found.append(f'{label(workload)}: seccompProfile must be RuntimeDefault')
-        if not any(self.is_default_deny(doc) for doc in documents if doc.get('kind') == 'NetworkPolicy'):
+            for container in (pod.get('initContainers') or []) + (pod.get('containers') or []):
+                override = at(container, 'securityContext', 'seccompProfile')
+                if override is not None and at(override, 'type') != 'RuntimeDefault':
+                    found.append(f"{label(workload)} container {container.get('name')}: "
+                                 'seccompProfile override must be RuntimeDefault')
+        policies = [doc for doc in documents if doc.get('kind') == 'NetworkPolicy']
+        found += [f'{label(policy)}: allows all traffic and so cancels the default-deny policy'
+                  for policy in policies if self.allows_all(policy)]
+        if not any(self.is_default_deny(policy) for policy in policies):
             found.append('no default-deny NetworkPolicy: podSelector {} with Ingress and Egress and no rules')
         return found
 
@@ -117,6 +134,17 @@ class ProfileChecker:
         types = spec.get('policyTypes') or []
         return (spec.get('podSelector') == {} and 'Ingress' in types and 'Egress' in types
                 and not spec.get('ingress') and not spec.get('egress'))
+
+    @staticmethod
+    def allows_all(policy):
+        """Return whether a NetworkPolicy has a rule without ports that is open to every peer."""
+        for direction, peers_key in (('ingress', 'from'), ('egress', 'to')):
+            for rule in at(policy, 'spec', direction) or []:
+                rule = rule or {}
+                peers = rule.get(peers_key) or []
+                if not rule.get('ports') and (not peers or any(is_every_peer(peer) for peer in peers)):
+                    return True
+        return False
 
     def ai_act(self, workloads):
         """Return the problems of the EU AI Act controls (Regulation 2024/1689, Art. 9, 11, 13, 14, 15 and 50)."""

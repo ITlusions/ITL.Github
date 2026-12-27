@@ -41,6 +41,16 @@ class BaseRef:
         if self.git(*verify).returncode != 0:
             raise RuntimeError(f'base revision {self.name} is not available; check out with fetch-depth: 0')
 
+    def chart_names(self):
+        """Return the chart directory names of the base revision, or an empty list without a base revision."""
+        if not self.name:
+            return []
+        self.require_revision()
+        listed = self.git('ls-tree', '-d', '--name-only', self.name, '--', 'charts/')
+        if listed.returncode != 0:
+            raise RuntimeError(f'cannot list charts in {self.name}: {listed.stderr.strip()}')
+        return [line.split('/', 1)[1] for line in listed.stdout.splitlines()]
+
     def read(self, path):
         """Return the text of a file in the base revision, or None when there is no such file or no base revision.
 

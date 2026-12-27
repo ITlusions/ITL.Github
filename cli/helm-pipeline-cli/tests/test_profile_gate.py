@@ -123,6 +123,20 @@ class ProfileGateTest(unittest.TestCase):
         self.assertIn('demo: security level 3 (high)', '\n'.join(logs.output))
         self.assertIn('3 (high)', summary.read_text(encoding='utf-8'))
 
+    @test_case('TC-PGT-009', 'Levelled charts render their crds and are also checked as an upgrade')
+    def test_crds_and_upgrade_renders(self):
+        """Test the helm options per level."""
+        passed = {control: 'passed' for control in controls_for('standard')['kubescape']}
+        tools = FakeTools(passed)
+        with self.assertRaises(RuntimeError):
+            self.scan('standard', tools)
+        renders = [call for call in tools.calls if call[:2] == ['helm', 'template']]
+        self.assertTrue(all('--include-crds' in call for call in renders))
+        self.assertTrue(any('--is-upgrade' in call for call in renders))
+        basic = FakeTools({})
+        self.scan('basic', basic)
+        self.assertFalse(any('--include-crds' in call for call in basic.calls))
+
 
 if __name__ == '__main__':
     unittest.main()

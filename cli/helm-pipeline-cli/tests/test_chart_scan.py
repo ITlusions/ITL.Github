@@ -31,6 +31,7 @@ class ChartScannerEmptyRenderTest(unittest.TestCase):
         self.kubescape = MagicMock()
         gate = MagicMock()
         gate.level.return_value = 'basic'
+        gate.lowering_problems.return_value = []
         gate.manifest_problems.return_value = []
         gate.scanner_problems.return_value = []
         return ChartScanner(self.root, config, renderer, self.trivy, self.kubescape, MagicMock(), MagicMock(), finder, gate)

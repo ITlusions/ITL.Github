@@ -57,26 +57,31 @@ class ChartScanner:
         metadata = yaml.safe_load((self.root / chart / 'Chart.yaml').read_text(encoding='utf-8'))
         level = self.gate.level(chart)
         self.gate.announce(chart, level)
+        lowering = self.gate.lowering_problems(chart)
+        self.gate.report(chart, level, lowering)
         if metadata.get('type') == 'library':
             if at_least(level, 'standard'):
                 # Refuses a .ciconfig opt-out; the manifests are checked in the charts that use the library.
                 for scanner in ('trivy', 'kubescape'):
                     self.config.scanner_enabled(chart, scanner)
             LOGGER.info('%s: library chart has no standalone renderable manifest', name)
+            self.fail_level(name, level, lowering)
             return
         trivy_enabled = self.config.scanner_enabled(chart, 'trivy')
         kubescape_enabled = self.config.scanner_enabled(chart, 'kubescape')
         if not trivy_enabled and not kubescape_enabled:
             LOGGER.info('%s: trivy and kubescape are disabled in .ciconfig; nothing to scan', name)
+            self.fail_level(name, level, lowering)
             return
         output = self.root / 'dist' / 'security' / name
         output.mkdir(parents=True, exist_ok=True)
         self.exceptions.log(name)
         scan_report = ScanReport(output)
         scan_report.clear()
-        manifest = self.renderer.render(chart)
+        manifest = self.renderer.render(chart, include_crds=at_least(level, 'standard'))
         problems = self.gate.manifest_problems(level, chart, manifest)
         self.gate.report(chart, level, problems)
+        problems = lowering + problems
         if not self.has_resources(manifest):
             LOGGER.warning('%s: the chart renders no resources with its default values; nothing to scan', name)
             self.fail_level(name, level, problems)

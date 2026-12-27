@@ -18,36 +18,40 @@ class ChartRenderer:
         self.commands = commands
         self.helm = helm
 
-    def render(self, chart):
+    def render(self, chart, include_crds=False):
         """Update dependencies, render the chart, and write the manifest.
 
         Args:
             chart: Chart path relative to the repository root, such as charts/name.
+            include_crds: Also emit the files of the crds directories, which helm installs as they are.
 
         Returns:
             Path to the rendered manifest.
         """
-        name = Path(chart).name
         self.helm.add_repositories()
         self.helm.dependencies(chart)
-        rendered = self.commands.run(['helm', 'template', name, chart], capture=True).stdout
-        manifest = self.commands.root / 'dist' / 'render' / f'{name}.yaml'
-        manifest.parent.mkdir(parents=True, exist_ok=True)
-        manifest.write_text(rendered, encoding='utf-8')
-        return manifest
+        return self.template(chart, Path(chart).name, ['--include-crds'] if include_crds else [])
 
-    def render_with(self, chart, values):
-        """Render an already prepared chart with extra values files and write the manifest.
+    def render_variant(self, chart, variant, values=(), upgrade=False):
+        """Render an already prepared chart, with its crds, in another way and write the manifest.
 
         Args:
             chart: Chart path relative to the repository root.
+            variant: Name that distinguishes the manifest file.
             values: Values file paths relative to the repository root.
+            upgrade: Render as a helm upgrade instead of an install.
         """
-        name = Path(chart).name
-        arguments = ['helm', 'template', name, chart]
+        options = ['--include-crds']
+        if upgrade:
+            options.append('--is-upgrade')
         for path in values:
-            arguments += ['--values', path]
-        rendered = self.commands.run(arguments, capture=True).stdout
-        manifest = self.commands.root / 'dist' / 'render' / f'{name}-values.yaml'
+            options += ['--values', path]
+        return self.template(chart, f'{Path(chart).name}-{variant}', options)
+
+    def template(self, chart, file_name, options):
+        """Run helm template with the given options and write the output under dist/render."""
+        rendered = self.commands.run(['helm', 'template', Path(chart).name, chart, *options], capture=True).stdout
+        manifest = self.commands.root / 'dist' / 'render' / f'{file_name}.yaml'
+        manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(rendered, encoding='utf-8')
         return manifest
