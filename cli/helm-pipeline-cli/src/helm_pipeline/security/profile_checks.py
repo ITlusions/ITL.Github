@@ -70,7 +70,7 @@ class ProfileChecker:
             found += self.standard(workloads)
         if at_least(level, 'high'):
             found += self.high(workloads, documents)
-        if at_least(level, 'ai-act'):
+        if at_least(level, 'high+ai'):
             found += self.ai_act(workloads)
         return found
 

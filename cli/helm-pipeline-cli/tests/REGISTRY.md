@@ -191,7 +191,7 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | TC-PRF-002 | CLI | The high level requires a default-deny NetworkPolicy | test_profiles.py | ProfileTest.test_high_requires_a_default_deny_policy |
 | TC-PRF-003 | CLI | A chart can raise its level above the admin minimum but never lower it | test_profiles.py | ProfileTest.test_effective_level_is_the_higher_of_admin_minimum_and_declared |
 | TC-PRF-004 | CLI | An unknown level or a misspelled admin key is rejected | test_profiles.py | ProfileTest.test_unknown_level_and_key_are_rejected |
-| TC-PRF-005 | CLI | The ai-act level adds the EU AI Act controls to those of high | test_profiles.py | ProfileTest.test_ai_act_flags_a_workload_missing_the_ai_act_controls |
+| TC-PRF-005 | CLI | The high+ai level adds the EU AI Act controls to those of high | test_profiles.py | ProfileTest.test_ai_act_flags_a_workload_missing_the_ai_act_controls |
 | TC-PRF-006 | CLI | The kill switch is required only for risk class high and unknown classes are rejected | test_profiles.py | ProfileTest.test_ai_act_kill_switch_and_risk_class |
 | TC-PRF-007 | CLI | Any SPIFFE trust domain is accepted unless the admin pins a prefix | test_profiles.py | ProfileTest.test_spiffe_prefix |
 | TC-PRF-008 | CLI | Each level requires the scanner controls of the levels below it | test_profiles.py | ProfileTest.test_controls_accumulate |

@@ -89,7 +89,7 @@ class ProfileTest(unittest.TestCase):
         write_profiles(self.root, 'default: basic\nminimum:\n  locked: high\n')
         profiles = SecurityProfiles(self.root)
         self.assertEqual(profiles.effective(write_chart(self.root, 'locked', 'basic')), 'high')
-        self.assertEqual(profiles.effective(write_chart(self.root, 'raised', 'ai-act')), 'ai-act')
+        self.assertEqual(profiles.effective(write_chart(self.root, 'raised', 'high+ai')), 'high+ai')
         self.assertEqual(profiles.effective(write_chart(self.root, 'plain')), 'basic')
 
     @test_case('TC-PRF-004', 'An unknown level or a misspelled admin key is rejected')
@@ -101,41 +101,41 @@ class ProfileTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             SecurityProfiles(self.root)
 
-    @test_case('TC-PRF-005', 'The ai-act level adds the EU AI Act controls to those of high')
+    @test_case('TC-PRF-005', 'The high+ai level adds the EU AI Act controls to those of high')
     def test_ai_act_flags_a_workload_missing_the_ai_act_controls(self):
-        """Test that ai-act reports the high problems plus every missing AI Act control."""
-        problems = '\n'.join(ProfileChecker().problems('ai-act', [compliant_deployment()]))
+        """Test that high+ai reports the high problems plus every missing AI Act control."""
+        problems = '\n'.join(ProfileChecker().problems('high+ai', [compliant_deployment()]))
         for expected in ('default-deny', 'ai-act.risk-class', 'ai-act.system-id', 'ai-act.approved-by',
                          'ai-act.approval-ticket', 'ai-act.disclosure-url', 'spiffe.io/spiffe-id'):
             self.assertIn(expected, problems)
         self.assertNotIn('kill-switch', problems)
-        self.assertEqual(ProfileChecker().problems('ai-act', [ai_act_deployment(), DEFAULT_DENY]), [])
+        self.assertEqual(ProfileChecker().problems('high+ai', [ai_act_deployment(), DEFAULT_DENY]), [])
 
     @test_case('TC-PRF-006', 'The kill switch is required only for risk class high and unknown classes are rejected')
     def test_ai_act_kill_switch_and_risk_class(self):
         """Test the kill-switch condition and the accepted risk classes."""
         checker = ProfileChecker()
-        self.assertEqual(checker.problems('ai-act', [ai_act_deployment(kill_switch=False), DEFAULT_DENY]), [])
-        high_risk = checker.problems('ai-act', [ai_act_deployment('high', kill_switch=False), DEFAULT_DENY])
+        self.assertEqual(checker.problems('high+ai', [ai_act_deployment(kill_switch=False), DEFAULT_DENY]), [])
+        high_risk = checker.problems('high+ai', [ai_act_deployment('high', kill_switch=False), DEFAULT_DENY])
         self.assertTrue(any('kill-switch-endpoint' in problem for problem in high_risk))
-        unknown = checker.problems('ai-act', [ai_act_deployment('severe'), DEFAULT_DENY])
+        unknown = checker.problems('high+ai', [ai_act_deployment('severe'), DEFAULT_DENY])
         self.assertTrue(any('ai-act.risk-class' in problem for problem in unknown))
 
     @test_case('TC-PRF-007', 'Any SPIFFE trust domain is accepted unless the admin pins a prefix')
     def test_spiffe_prefix(self):
         """Test the SPIFFE ID rule with and without a pinned prefix."""
         workload = [ai_act_deployment(), DEFAULT_DENY]
-        self.assertEqual(ProfileChecker().problems('ai-act', workload), [])
-        self.assertTrue(ProfileChecker('spiffe://other.org/ai/').problems('ai-act', workload))
+        self.assertEqual(ProfileChecker().problems('high+ai', workload), [])
+        self.assertTrue(ProfileChecker('spiffe://other.org/ai/').problems('high+ai', workload))
         wrong_path = [ai_act_deployment(spiffe='spiffe://example.org/web/x'), DEFAULT_DENY]
-        self.assertTrue(ProfileChecker().problems('ai-act', wrong_path))
+        self.assertTrue(ProfileChecker().problems('high+ai', wrong_path))
 
     @test_case('TC-PRF-008', 'Each level requires the scanner controls of the levels below it')
     def test_controls_accumulate(self):
         """Test that the scanner controls accumulate over the levels."""
         self.assertEqual(controls_for('basic'), {'kubescape': (), 'trivy': ()})
         self.assertEqual(controls_for('standard')['kubescape'], ('C-0013', 'C-0211', 'C-0270', 'C-0050'))
-        self.assertEqual(len(controls_for('ai-act')['kubescape']), 8)
+        self.assertEqual(len(controls_for('high+ai')['kubescape']), 8)
 
     @test_case('TC-PRF-009', 'A scanner switched off in .ciconfig is refused at standard or higher')
     def test_ciconfig_cannot_disable_scanners(self):
@@ -197,25 +197,25 @@ class ProfileTest(unittest.TestCase):
     @test_case('TC-PRF-013', 'A level number means the same as its name in the admin file and in the annotation')
     def test_level_numbers_are_accepted(self):
         """Test that numbers, as int or string, resolve to the level names and are shown with both."""
-        for number, name in enumerate(('basic', 'standard', 'high', 'ai-act'), start=1):
+        for number, name in enumerate(('basic', 'standard', 'high', 'high+ai'), start=1):
             for value in (number, str(number), name):
                 self.assertEqual(level_of(value, 'test'), name)
             self.assertEqual(display(name), f'{number} ({name})')
         write_profiles(self.root, 'default: 2\nminimum:\n  number: 3\n  text: "4"\n')
         profiles = SecurityProfiles(self.root)
         self.assertEqual(profiles.effective(write_chart(self.root, 'number')), 'high')
-        self.assertEqual(profiles.effective(write_chart(self.root, 'text', '"1"')), 'ai-act')
+        self.assertEqual(profiles.effective(write_chart(self.root, 'text', '"1"')), 'high+ai')
         self.assertEqual(profiles.effective(write_chart(self.root, 'raised', '"3"')), 'high')
-        self.assertEqual(profiles.effective(write_chart(self.root, 'unquoted', 4)), 'ai-act')
+        self.assertEqual(profiles.effective(write_chart(self.root, 'unquoted', 4)), 'high+ai')
         self.assertEqual(profiles.effective(write_chart(self.root, 'plain')), 'standard')
 
     @test_case('TC-PRF-014', 'Any other level value is rejected, including booleans, floats and padded numbers')
     def test_other_level_values_are_rejected(self):
         """Test that out-of-range, mistyped and non-canonical values fail closed."""
-        for value in (0, 5, True, False, 3.0, None, [3], '0', '5', '03', ' 3', '3.0', 'High', 'three'):
+        for value in (0, 5, True, False, 3.0, None, [3], '0', '5', '03', ' 3', '3.0', 'High', 'three', 'ai-act'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 level_of(value, 'test')
-        for index, written in enumerate(('0', '5', 'true', '3.0', '03', "'03'", '0x3', '+3', 'three', 'null', '')):
+        for index, written in enumerate(('0', '5', 'true', '3.0', '03', "'03'", '0x3', '+3', 'three', 'null', 'ai-act', '')):
             with self.subTest(written=written):
                 for text in (f'default: {written}\n', f'minimum:\n  demo: {written}\n'):
                     write_profiles(self.root, text)

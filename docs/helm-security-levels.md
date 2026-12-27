@@ -1,7 +1,7 @@
 # Helm chart security levels
 
 `security-scan chart` (the `Security <chart>` job of `_managed-helm-pipeline.yml`) holds every chart to a
-security level and fails on violations. Levels ascend: `basic`, `standard`, `high`, `ai-act`. A level includes
+security level and fails on violations. Levels ascend: `basic`, `standard`, `high`, `high+ai`. A level includes
 everything below it. `basic`, the default, adds no checks.
 
 | Number | Name |
@@ -9,7 +9,7 @@ everything below it. `basic`, the default, adds no checks.
 | 1 | `basic` |
 | 2 | `standard` |
 | 3 | `high` |
-| 4 | `ai-act` |
+| 4 | `high+ai` |
 
 Wherever you set a level you can write the name or the number (`3` or `"3"`). Anything else is an error, such
 as `0`, `5`, `true`, `3.0` or `03`. Logs and the job summary show both, as `3 (high)`; `security-scan level`
@@ -27,7 +27,7 @@ The effective level is the higher of two sources; a chart can raise it, never lo
      my-chart: 3             # same as high; key: chart directory name under charts/
    # Optional:
    annotation: example.org/security-profile    # extra annotation key to honour
-   spiffe-prefix: spiffe://example.org/ai/     # pin the SPIFFE IDs of ai-act workloads
+   spiffe-prefix: spiffe://example.org/ai/     # pin the SPIFFE IDs of high+ai workloads
    ```
 
 2. The `security-profile` annotation in `Chart.yaml` (or the extra key named by the admin file). Helm requires
@@ -43,7 +43,7 @@ Checked on the default render, and on a second render with the `values-files` of
 | --- | --- | --- |
 | `standard` | no privilege escalation, read-only root filesystem, drop `ALL` capabilities, non-root, CPU and memory limits, readiness probe (long-running kinds) | C-0013, C-0211, C-0270, C-0050 |
 | `high` | `automountServiceAccountToken: false`, `RuntimeDefault` seccomp on pod level, a default-deny NetworkPolicy (`podSelector: {}`, `Ingress` and `Egress`, no rules) | C-0030, C-0260, C-0190, C-0034 |
-| `ai-act` | see below | none |
+| `high+ai` | see below | none |
 
 Checked kinds: Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob and Pod
 (including `helm test` pods), with their init containers. C-0211 also expects `securityContext.seLinuxOptions` on containers and `fsGroupChangePolicy` on the pod.
@@ -51,7 +51,7 @@ Checked kinds: Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationContro
 No Trivy rules are tied to a level; the normal Trivy
 scan applies.
 
-`ai-act` (Regulation (EU) 2024/1689) requires on every workload:
+`high+ai` (Regulation (EU) 2024/1689) requires on every workload:
 
 | Metadata | Requirement |
 | --- | --- |

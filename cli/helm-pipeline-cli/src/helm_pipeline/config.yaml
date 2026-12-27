@@ -11,7 +11,7 @@ profile_controls:
     high:
       kubescape: [C-0030, C-0260, C-0190, C-0034]
       trivy: []
-    ai-act:
+    high+ai:
       kubescape: []
       trivy: []
 

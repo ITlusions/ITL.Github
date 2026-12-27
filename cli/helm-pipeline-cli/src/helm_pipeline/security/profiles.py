@@ -11,7 +11,7 @@ from helm_pipeline.security.base_ref import BaseRef
 PROFILE_FILE = 'security/security-profiles.yaml'
 ANNOTATION = 'security-profile'
 # The one mapping of level numbers to names. Ascending: a level includes the controls of the levels before it.
-LEVEL_NUMBERS = {1: 'basic', 2: 'standard', 3: 'high', 4: 'ai-act'}
+LEVEL_NUMBERS = {1: 'basic', 2: 'standard', 3: 'high', 4: 'high+ai'}
 # Names are the canonical form; numbers are only accepted on input and shown next to the name.
 LEVELS = tuple(LEVEL_NUMBERS.values())
 PROFILE_KEYS = frozenset({'default', 'minimum', 'annotation', 'spiffe-prefix'})
