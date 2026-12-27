@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from helm_pipeline.security.profiles import at_least
+from helm_pipeline.security.profiles import at_least, display
 from helm_pipeline.security.reports import ScanReport
 
 LOGGER = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ class ChartScanner:
         LOGGER.info('Scanning chart %s', name)
         metadata = yaml.safe_load((self.root / chart / 'Chart.yaml').read_text(encoding='utf-8'))
         level = self.gate.level(chart)
-        LOGGER.info('%s: security level %s', name, level)
+        self.gate.announce(chart, level)
         if metadata.get('type') == 'library':
             if at_least(level, 'standard'):
                 # Refuses a .ciconfig opt-out; the manifests are checked in the charts that use the library.
@@ -97,7 +97,7 @@ class ChartScanner:
     def fail_level(name, level, problems):
         """Raise when the chart has violations of its security level."""
         if problems:
-            raise RuntimeError(f'{name}: {len(problems)} violation(s) of security level {level}')
+            raise RuntimeError(f'{name}: {len(problems)} violation(s) of security level {display(level)}')
 
     @staticmethod
     def has_resources(manifest):

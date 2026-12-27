@@ -4,6 +4,17 @@
 security level and fails on violations. Levels ascend: `basic`, `standard`, `high`, `ai-act`. A level includes
 everything below it. `basic`, the default, adds no checks.
 
+| Number | Name |
+| --- | --- |
+| 1 | `basic` |
+| 2 | `standard` |
+| 3 | `high` |
+| 4 | `ai-act` |
+
+Wherever you set a level you can write the name or the number (`3` or `"3"`). Anything else is an error, such
+as `0`, `5`, `true`, `3.0` or `03`. Logs and the job summary show both, as `3 (high)`; `security-scan level`
+prints the name on stdout.
+
 ## Setting a level
 
 The effective level is the higher of two sources; a chart can raise it, never lower it.
@@ -13,13 +24,14 @@ The effective level is the higher of two sources; a chart can raise it, never lo
    ```yaml
    default: basic
    minimum:
-     my-chart: high          # key: chart directory name under charts/
+     my-chart: 3             # same as high; key: chart directory name under charts/
    # Optional:
    annotation: example.org/security-profile    # extra annotation key to honour
    spiffe-prefix: spiffe://example.org/ai/     # pin the SPIFFE IDs of ai-act workloads
    ```
 
-2. The `security-profile` annotation in `Chart.yaml` (or the extra key named by the admin file).
+2. The `security-profile` annotation in `Chart.yaml` (or the extra key named by the admin file). Helm requires
+   annotation values to be strings, so quote a number: `security-profile: "3"`.
 
 Unknown keys and unknown levels are errors.
 

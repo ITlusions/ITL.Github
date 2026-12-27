@@ -181,6 +181,7 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | TC-PGT-005 | CLI | The values-files of .ciconfig are rendered and checked too | test_profile_gate.py | ProfileGateTest.test_values_files_are_checked |
 | TC-PGT-006 | CLI | A levelled chart that renders nothing fails | test_profile_gate.py | ProfileGateTest.test_empty_render_fails |
 | TC-PGT-007 | CLI | A levelled chart with a scanner switched off, or a library one, is refused | test_profile_gate.py | ProfileGateTest.test_opt_out_is_refused |
+| TC-PGT-008 | CLI | Logs, errors and the job summary show a level as number and name | test_profile_gate.py | ProfileGateTest.test_level_is_shown_with_number_and_name |
 
 ### PRF - Chart security levels
 
@@ -198,6 +199,8 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | TC-PRF-010 | CLI | Changing the admin file selects every chart with a raised minimum | test_profiles.py | ProfileTest.test_profile_file_change_selects_enforced_charts |
 | TC-PRF-011 | CLI | Init containers, Jobs, CronJobs, Pods and List items are checked, batch without probes | test_profiles.py | ProfileTest.test_every_pod_kind_is_checked |
 | TC-PRF-012 | CLI | The admin can name an extra annotation key and every version of the file is validated | test_profiles.py | ProfileTest.test_configurable_annotation |
+| TC-PRF-013 | CLI | A level number means the same as its name in the admin file and in the annotation | test_profiles.py | ProfileTest.test_level_numbers_are_accepted |
+| TC-PRF-014 | CLI | Any other level value is rejected, including booleans, floats and padded numbers | test_profiles.py | ProfileTest.test_other_level_values_are_rejected |
 
 ### REF - Base revision of security settings
 

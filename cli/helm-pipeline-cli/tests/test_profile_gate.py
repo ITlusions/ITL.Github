@@ -1,8 +1,11 @@
 import json
+import os
+import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -108,6 +111,17 @@ class ProfileGateTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.scan('standard', tools)
         self.assertTrue(any('--values' in call for call in tools.calls))
+
+    @test_case('TC-PGT-008', 'Logs, errors and the job summary show a level as number and name')
+    def test_level_is_shown_with_number_and_name(self):
+        """Test the level display for a chart that declares a number."""
+        summary = self.root / 'summary.md'
+        with mock.patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(summary)}), \
+                self.assertLogs('helm_pipeline', 'INFO') as logs, \
+                self.assertRaisesRegex(RuntimeError, re.escape('3 (high)')):
+            self.scan('"3"', FakeTools({}))
+        self.assertIn('demo: security level 3 (high)', '\n'.join(logs.output))
+        self.assertIn('3 (high)', summary.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

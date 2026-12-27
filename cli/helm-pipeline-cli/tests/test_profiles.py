@@ -6,7 +6,7 @@ from unittest import mock
 
 from helm_pipeline.charts.pipeline import ChartPipeline
 from helm_pipeline.security.profile_checks import ProfileChecker
-from helm_pipeline.security.profiles import SecurityProfiles, controls_for
+from helm_pipeline.security.profiles import SecurityProfiles, controls_for, display, level_of
 from case import test_case
 
 
@@ -193,6 +193,39 @@ class ProfileTest(unittest.TestCase):
         write_profiles(self.root, 'minimum:\n  other: extreme\n')
         with self.assertRaises(ValueError):
             SecurityProfiles(self.root)
+
+    @test_case('TC-PRF-013', 'A level number means the same as its name in the admin file and in the annotation')
+    def test_level_numbers_are_accepted(self):
+        """Test that numbers, as int or string, resolve to the level names and are shown with both."""
+        for number, name in enumerate(('basic', 'standard', 'high', 'ai-act'), start=1):
+            for value in (number, str(number), name):
+                self.assertEqual(level_of(value, 'test'), name)
+            self.assertEqual(display(name), f'{number} ({name})')
+        write_profiles(self.root, 'default: 2\nminimum:\n  number: 3\n  text: "4"\n')
+        profiles = SecurityProfiles(self.root)
+        self.assertEqual(profiles.effective(write_chart(self.root, 'number')), 'high')
+        self.assertEqual(profiles.effective(write_chart(self.root, 'text', '"1"')), 'ai-act')
+        self.assertEqual(profiles.effective(write_chart(self.root, 'raised', '"3"')), 'high')
+        self.assertEqual(profiles.effective(write_chart(self.root, 'unquoted', 4)), 'ai-act')
+        self.assertEqual(profiles.effective(write_chart(self.root, 'plain')), 'standard')
+
+    @test_case('TC-PRF-014', 'Any other level value is rejected, including booleans, floats and padded numbers')
+    def test_other_level_values_are_rejected(self):
+        """Test that out-of-range, mistyped and non-canonical values fail closed."""
+        for value in (0, 5, True, False, 3.0, None, [3], '0', '5', '03', ' 3', '3.0', 'High', 'three'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                level_of(value, 'test')
+        for index, written in enumerate(('0', '5', 'true', '3.0', '03', "'03'", '0x3', '+3', 'three', 'null', '')):
+            with self.subTest(written=written):
+                for text in (f'default: {written}\n', f'minimum:\n  demo: {written}\n'):
+                    write_profiles(self.root, text)
+                    with self.assertRaises(ValueError):
+                        SecurityProfiles(self.root)
+                write_profiles(self.root, '')
+                chart = write_chart(self.root, f'bad{index}')
+                (chart / 'Chart.yaml').write_text(f'annotations:\n  security-profile: {written}\n', encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    SecurityProfiles(self.root).effective(chart)
 
 
 if __name__ == '__main__':

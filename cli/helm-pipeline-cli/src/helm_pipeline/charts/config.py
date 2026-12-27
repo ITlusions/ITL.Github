@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 from helm_pipeline.charts.kind_config import KindSettingsReader
-from helm_pipeline.security.profiles import SecurityProfiles, at_least
+from helm_pipeline.security.profiles import SecurityProfiles, at_least, display
 
 CONFIG_MARKER = '.ciconfig'
 # Optional per-chart settings; a missing key falls back to the reusable workflow input.
@@ -70,7 +70,7 @@ class ChartConfig:
             return True
         level = self.security_level(chart)
         if at_least(level, 'standard'):
-            raise ValueError(f'{chart}/{CONFIG_MARKER}: {scanner}: false is not allowed at security level {level}')
+            raise ValueError(f'{chart}/{CONFIG_MARKER}: {scanner}: false is not allowed at security level {display(level)}')
         return False
 
     def switch(self, chart, scanner):

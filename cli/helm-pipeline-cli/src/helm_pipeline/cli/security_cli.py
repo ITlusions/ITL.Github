@@ -13,6 +13,7 @@ from helm_pipeline.security.exception_signature import ExceptionSignatureVerifie
 from helm_pipeline.security.kubescape_report import KubescapeReport
 from helm_pipeline.security.pipeline import SecurityPipeline
 from helm_pipeline.security.pipeline_cost import PipelineCost
+from helm_pipeline.security.profiles import display
 from helm_pipeline.security.summary import KUBESCAPE_REPORT, SecuritySummary
 from helm_pipeline.security.summary_layouts import DEFAULT_LAYOUT
 from helm_pipeline.security.tools import SecurityToolInstaller
@@ -102,7 +103,10 @@ class SecurityCli:
         elif args.command == 'chart':
             pipeline.scan_chart(args.chart)
         elif args.command == 'level':
-            print(pipeline.security_level(args.chart))
+            level = pipeline.security_level(args.chart)
+            # stdout stays the bare name for scripts; the log line carries the number too.
+            LOGGER.info('%s: security level %s', Path(args.chart).name, display(level))
+            print(level)
 
 
 def main():

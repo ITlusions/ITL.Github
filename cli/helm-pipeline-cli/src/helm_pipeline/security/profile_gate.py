@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 from helm_pipeline.security.profile_checks import ProfileChecker
-from helm_pipeline.security.profiles import SecurityProfiles, at_least, controls_for
+from helm_pipeline.security.profiles import SecurityProfiles, at_least, controls_for, display
 from helm_pipeline.security.scanner_checks import ExemptControls, scanner_problems
 
 LOGGER = logging.getLogger(__name__)
@@ -34,6 +34,12 @@ class ProfileGate:
     def level(self, chart):
         """Return the effective security level of a chart path such as charts/name."""
         return SecurityProfiles(self.root).effective(self.root / chart)
+
+    def announce(self, chart, level):
+        """Log the level of a chart and add it to the job summary."""
+        name = Path(chart).name
+        LOGGER.info('%s: security level %s', name, display(level))
+        self.github.append_table(f'Security level: {name}', ['Chart', 'Level'], [(name, display(level))])
 
     def manifest_problems(self, level, chart, manifest):
         """Return the problems of the default render and of the render with the chart's values-files.
@@ -74,5 +80,5 @@ class ProfileGate:
             return
         name = Path(chart).name
         for problem in problems:
-            LOGGER.error('%s: security level %s: %s', name, level, problem)
-        self.github.append_table(f'Security level {level}: {name}', ['Violation'], [(item,) for item in problems])
+            LOGGER.error('%s: security level %s: %s', name, display(level), problem)
+        self.github.append_table(f'Security level {display(level)} violations: {name}', ['Violation'], [(item,) for item in problems])
