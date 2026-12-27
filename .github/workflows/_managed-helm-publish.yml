@@ -88,6 +88,9 @@ jobs:
     name: Push chart to ${{ inputs.registry }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    # Security levels are compared with the default branch, as in the CI run.
+    env:
+      SECURITY_PROFILES_REF: ${{ format('origin/{0}', github.event.repository.default_branch) }}
     permissions:
       contents: read
       actions: read
@@ -152,6 +155,14 @@ jobs:
           if [ -f "$config" ] \
             && grep -Eq '^trivy:[[:space:]]*false\b' "$config" \
             && grep -Eq '^kubescape:[[:space:]]*false\b' "$config"; then
+            # A chart above the basic security level may not opt out.
+            python3 -m venv "$RUNNER_TEMP/levels"
+            "$RUNNER_TEMP/levels/bin/pip" install -q "helm-pipeline-cli @ git+https://github.com/ITlusions/ITL.Github.git@main#subdirectory=cli/helm-pipeline-cli"
+            level=$("$RUNNER_TEMP/levels/bin/security-scan" level "$chart")
+            if [ "$level" != "basic" ]; then
+              echo "$chart is above the basic security level (see the level logged above) and may not disable Trivy and Kubescape; refusing to publish" >&2
+              exit 1
+            fi
             echo "Trivy and Kubescape are both disabled for $chart in .ciconfig; skipping the security scan check"
             exit 0
           fi
@@ -178,6 +189,18 @@ jobs:
       - name: Install chart-pipeline
         if: steps.find-run.outputs.run-id == '' && inputs.fallback-build
         run: python -m pip install "helm-pipeline-cli @ git+https://github.com/ITlusions/ITL.Github.git@main#subdirectory=cli/helm-pipeline-cli"
+
+      # A fallback build has no CI run, so no security scan: only basic charts may be published that way.
+      - name: Refuse a fallback build above the basic security level
+        if: steps.find-run.outputs.run-id == '' && inputs.fallback-build
+        env:
+          CHART_PATH: ${{ inputs.chart-path }}
+        run: |
+          level=$(security-scan level "$(basename "$CHART_PATH")")
+          if [ "$level" != "basic" ]; then
+            echo "A chart above the basic security level (see the level logged above) requires a passing CI security scan; refusing the fallback build" >&2
+            exit 1
+          fi
 
       - name: Determine chart version
         if: steps.find-run.outputs.run-id == '' && inputs.fallback-build

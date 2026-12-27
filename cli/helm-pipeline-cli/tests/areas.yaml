@@ -1,5 +1,8 @@
 scope: CLI
 areas:
+  test_base_ref.py:
+    code: REF
+    name: Base revision of security settings
   test_chart_scan.py:
     code: CSN
     name: Chart scan
@@ -39,6 +42,12 @@ areas:
   test_pipeline_cost.py:
     code: COST
     name: Pipeline cost estimate
+  test_profile_gate.py:
+    code: PGT
+    name: Security level gate
+  test_profiles.py:
+    code: PRF
+    name: Chart security levels
   test_registry.py:
     code: REG
     name: Test registry

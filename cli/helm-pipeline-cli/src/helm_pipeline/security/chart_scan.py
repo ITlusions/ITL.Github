@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+from helm_pipeline.security.profiles import at_least, display
 from helm_pipeline.security.reports import ScanReport
 
 LOGGER = logging.getLogger(__name__)
@@ -16,7 +17,7 @@ LOGGER = logging.getLogger(__name__)
 class ChartScanner:
     """Render a chart, then run the configuration and image scans against its output."""
 
-    def __init__(self, root, config, renderer, trivy, kubescape, exceptions, misconfigurations, finder):
+    def __init__(self, root, config, renderer, trivy, kubescape, exceptions, misconfigurations, finder, gate):
         """Store the collaborators used to scan one chart.
 
         Args:
@@ -28,6 +29,7 @@ class ChartScanner:
             exceptions: A ChartExceptions instance.
             misconfigurations: A MisconfigurationReport instance.
             finder: An ImageFinder instance.
+            gate: A ProfileGate instance.
         """
         self.root = Path(root)
         self.config = config
@@ -37,6 +39,7 @@ class ChartScanner:
         self.exceptions = exceptions
         self.misconfigurations = misconfigurations
         self.finder = finder
+        self.gate = gate
 
     def scan(self, chart):
         """Scan a chart and raise when a blocking misconfiguration or image scan fails.
@@ -46,36 +49,60 @@ class ChartScanner:
 
         Raises:
             subprocess.CalledProcessError: When the configuration scan finds blocking misconfigurations.
-            RuntimeError: When one or more image scans fail.
+            RuntimeError: When one or more image scans fail, or the chart does not meet its security level.
         """
         chart = Path('charts') / Path(chart).name
         name = chart.name
         LOGGER.info('Scanning chart %s', name)
         metadata = yaml.safe_load((self.root / chart / 'Chart.yaml').read_text(encoding='utf-8'))
+        level = self.gate.level(chart)
+        self.gate.announce(chart, level)
+        lowering = self.gate.lowering_problems(chart)
+        self.gate.report(chart, level, lowering)
         if metadata.get('type') == 'library':
+            if at_least(level, 'standard'):
+                # Refuses a .ciconfig opt-out; the manifests are checked in the charts that use the library.
+                for scanner in ('trivy', 'kubescape'):
+                    self.config.scanner_enabled(chart, scanner)
             LOGGER.info('%s: library chart has no standalone renderable manifest', name)
+            self.fail_level(name, level, lowering)
             return
         trivy_enabled = self.config.scanner_enabled(chart, 'trivy')
         kubescape_enabled = self.config.scanner_enabled(chart, 'kubescape')
         if not trivy_enabled and not kubescape_enabled:
             LOGGER.info('%s: trivy and kubescape are disabled in .ciconfig; nothing to scan', name)
+            self.fail_level(name, level, lowering)
             return
         output = self.root / 'dist' / 'security' / name
         output.mkdir(parents=True, exist_ok=True)
         self.exceptions.log(name)
         scan_report = ScanReport(output)
         scan_report.clear()
-        manifest = self.renderer.render(chart)
+        manifest = self.renderer.render(chart, include_crds=at_least(level, 'standard'))
+        problems = self.gate.manifest_problems(level, chart, manifest)
+        self.gate.report(chart, level, problems)
+        problems = lowering + problems
         if not self.has_resources(manifest):
             LOGGER.warning('%s: the chart renders no resources with its default values; nothing to scan', name)
+            self.fail_level(name, level, problems)
             return
         if trivy_enabled:
             self.trivy_config_scan(name, scan_report, manifest, output)
         if kubescape_enabled:
             kubescape_exceptionfile = self.exceptions.kubescape_exception_file(name, output)
             self.kubescape.scan(scan_report, manifest, output, kubescape_exceptionfile)
+        scanner_problems = self.gate.scanner_problems(level, chart, output)
+        self.gate.report(chart, level, scanner_problems)
+        problems = problems + scanner_problems
         if trivy_enabled:
             self.trivy_image_scan(name, scan_report, manifest, output)
+        self.fail_level(name, level, problems)
+
+    @staticmethod
+    def fail_level(name, level, problems):
+        """Raise when the chart has violations of its security level."""
+        if problems:
+            raise RuntimeError(f'{name}: {len(problems)} violation(s) of security level {display(level)}')
 
     @staticmethod
     def has_resources(manifest):

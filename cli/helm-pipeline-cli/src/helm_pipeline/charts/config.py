@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 
 from helm_pipeline.charts.kind_config import KindSettingsReader
+from helm_pipeline.security.profiles import SecurityProfiles, at_least, display
 
 CONFIG_MARKER = '.ciconfig'
 # Optional per-chart settings; a missing key falls back to the reusable workflow input.
@@ -61,11 +62,27 @@ class ChartConfig:
         Args:
             chart: Chart path relative to the repository root.
             scanner: Either trivy or kubescape.
+
+        Raises:
+            ValueError: When the value is not a boolean, or is false for a chart above the basic level.
         """
+        if self.switch(chart, scanner):
+            return True
+        level = self.security_level(chart)
+        if at_least(level, 'standard'):
+            raise ValueError(f'{chart}/{CONFIG_MARKER}: {scanner}: false is not allowed at security level {display(level)}')
+        return False
+
+    def switch(self, chart, scanner):
+        """Return the boolean that .ciconfig holds for a scanner, or True when it holds none."""
         value = self.load(chart).get(scanner, True)
         if not isinstance(value, bool):
             raise ValueError(f'{chart}/{CONFIG_MARKER}: {scanner} must be true or false')
         return value
+
+    def security_level(self, chart):
+        """Return the effective security level of a chart path relative to the repository root."""
+        return SecurityProfiles(self.root).effective(self.root / chart)
 
     def load(self, chart):
         """Return the parsed .ciconfig mapping of a chart, or an empty mapping when the file is absent."""
@@ -119,7 +136,9 @@ class ChartConfig:
         Args:
             chart: Chart path relative to the repository root.
         """
-        return self.scanner_enabled(chart, 'trivy') or self.scanner_enabled(chart, 'kubescape')
+        switches = [self.switch(chart, scanner) for scanner in SCANNER_KEYS]
+        # A levelled chart keeps its scan job, which then refuses the opt-out.
+        return any(switches) or at_least(self.security_level(chart), 'standard')
 
     def write_security_charts(self, affected):
         """Write the names of the affected charts that run a security scan as the security-charts output.

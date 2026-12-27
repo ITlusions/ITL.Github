@@ -4,7 +4,8 @@ name: Helm Chart Security (reusable)
 # Reusable workflow: renders a Helm chart and scans its manifests and images with Trivy
 #
 # The chart is read from the caller repository (charts/<chart>) and the scan reports
-# are uploaded as an artifact.
+# are uploaded as an artifact. The scan also fails when the chart does not meet its
+# security level (security/security-profiles.yaml, see docs/helm-security-levels.md).
 #
 # Usage:
 #   jobs:
@@ -39,11 +40,16 @@ jobs:
   security:
     name: Scan ${{ inputs.chart }}
     runs-on: ubuntu-latest
+    # Admin security levels and level exclusions are read from the base revision (needs full history).
+    env:
+      SECURITY_PROFILES_REF: ${{ github.event_name != 'pull_request' && format('origin/{0}', github.event.repository.default_branch) || '' }}
     permissions:
       contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Set up Helm
         uses: azure/setup-helm@v5.1.0

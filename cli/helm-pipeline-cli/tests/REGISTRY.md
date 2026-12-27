@@ -20,6 +20,9 @@ Each test has an ID in the form `TC-<AREA>-<NNN>`. `TC` is the tracking prefix, 
 | KSC | Kubescape scanner | test_kubescape_scanner.py |
 | KSR | Kubescape report reader | test_kubescape_report.py |
 | LCK | Chart.lock checks | test_lock_check.py |
+| PGT | Security level gate | test_profile_gate.py |
+| PRF | Chart security levels | test_profiles.py |
+| REF | Base revision of security settings | test_base_ref.py |
 | REG | Test registry | test_registry.py |
 | REQ | Chart requirements | test_requirements.py |
 | SCL | Security CLI failure log | test_security_cli.py |
@@ -166,6 +169,56 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | TC-LCK-003 | CLI | A dependent with local dependencies but no Chart.lock fails the check | test_lock_check.py | LockCheckTest.test_missing_lock_fails_the_check |
 | TC-LCK-004 | CLI | A dependency from a remote repository is skipped because it cannot be verified offline | test_lock_check.py | LockCheckTest.test_remote_dependency_is_not_checked |
 | TC-LCK-005 | CLI | Omitting the chart checks every non-ignored chart and fails on a stale dependent | test_lock_check.py | LockCheckTest.test_all_charts_are_checked_when_no_chart_is_given |
+
+### PGT - Security level gate
+
+| ID | Scope | Title | File | Test |
+| --- | --- | --- | --- | --- |
+| TC-PGT-001 | CLI | A chart at basic is scanned without level violations | test_profile_gate.py | ProfileGateTest.test_basic_passes |
+| TC-PGT-002 | CLI | A chart scan fails on manifest violations of its level | test_profile_gate.py | ProfileGateTest.test_standard_manifest_violations_fail |
+| TC-PGT-003 | CLI | A failing or unevaluated Kubescape control fails the chart scan | test_profile_gate.py | ProfileGateTest.test_scanner_violations_fail |
+| TC-PGT-004 | CLI | An active exclusion covers its Kubescape control | test_profile_gate.py | ProfileGateTest.test_exclusion_covers_control |
+| TC-PGT-005 | CLI | The values-files of .ciconfig are rendered and checked too | test_profile_gate.py | ProfileGateTest.test_values_files_are_checked |
+| TC-PGT-006 | CLI | A levelled chart that renders nothing fails | test_profile_gate.py | ProfileGateTest.test_empty_render_fails |
+| TC-PGT-007 | CLI | A levelled chart with a scanner switched off, or a library one, is refused | test_profile_gate.py | ProfileGateTest.test_opt_out_is_refused |
+| TC-PGT-008 | CLI | Logs, errors and the job summary show a level as number and name | test_profile_gate.py | ProfileGateTest.test_level_is_shown_with_number_and_name |
+| TC-PGT-009 | CLI | Levelled charts render their crds and are also checked as an upgrade | test_profile_gate.py | ProfileGateTest.test_crds_and_upgrade_renders |
+
+### PRF - Chart security levels
+
+| ID | Scope | Title | File | Test |
+| --- | --- | --- | --- | --- |
+| TC-PRF-001 | CLI | A compliant workload meets the standard level and an unhardened one does not | test_profiles.py | ProfileTest.test_standard_flags_an_unhardened_container |
+| TC-PRF-002 | CLI | The high level requires a default-deny NetworkPolicy | test_profiles.py | ProfileTest.test_high_requires_a_default_deny_policy |
+| TC-PRF-003 | CLI | A chart can raise its level above the admin minimum but never lower it | test_profiles.py | ProfileTest.test_effective_level_is_the_higher_of_admin_minimum_and_declared |
+| TC-PRF-004 | CLI | An unknown level or a misspelled admin key is rejected | test_profiles.py | ProfileTest.test_unknown_level_and_key_are_rejected |
+| TC-PRF-005 | CLI | The high+ai level adds the EU AI Act controls to those of high | test_profiles.py | ProfileTest.test_ai_act_flags_a_workload_missing_the_ai_act_controls |
+| TC-PRF-006 | CLI | The kill switch is required only for risk class high and unknown classes are rejected | test_profiles.py | ProfileTest.test_ai_act_kill_switch_and_risk_class |
+| TC-PRF-007 | CLI | Any SPIFFE trust domain is accepted unless the admin pins a prefix | test_profiles.py | ProfileTest.test_spiffe_prefix |
+| TC-PRF-008 | CLI | Each level requires the scanner controls of the levels below it | test_profiles.py | ProfileTest.test_controls_accumulate |
+| TC-PRF-009 | CLI | A scanner switched off in .ciconfig is refused at standard or higher | test_profiles.py | ProfileTest.test_ciconfig_cannot_disable_scanners |
+| TC-PRF-010 | CLI | Changing the admin file selects every chart with a raised minimum | test_profiles.py | ProfileTest.test_profile_file_change_selects_enforced_charts |
+| TC-PRF-011 | CLI | Init containers, Jobs, CronJobs, Pods and List items are checked, batch without probes | test_profiles.py | ProfileTest.test_every_pod_kind_is_checked |
+| TC-PRF-012 | CLI | The admin can name an extra annotation key and every version of the file is validated | test_profiles.py | ProfileTest.test_configurable_annotation |
+| TC-PRF-013 | CLI | A level number means the same as its name in the admin file and in the annotation | test_profiles.py | ProfileTest.test_level_numbers_are_accepted |
+| TC-PRF-014 | CLI | Any other level value is rejected, including booleans, floats and padded numbers | test_profiles.py | ProfileTest.test_other_level_values_are_rejected |
+| TC-PRF-015 | CLI | A container cannot override the pod seccomp profile or non-root setting | test_profiles.py | ProfileTest.test_container_overrides |
+| TC-PRF-016 | CLI | A NetworkPolicy that allows everything fails next to a default-deny policy | test_profiles.py | ProfileTest.test_allow_all_policy |
+
+### REF - Base revision of security settings
+
+| ID | Scope | Title | File | Test |
+| --- | --- | --- | --- | --- |
+| TC-REF-001 | CLI | A branch cannot lower or delete the admin minimum of its base, only raise it | test_base_ref.py | BaseRefTest.test_minimum_from_base |
+| TC-REF-002 | CLI | A base without an admin file leaves charts at basic | test_base_ref.py | BaseRefTest.test_base_without_file |
+| TC-REF-003 | CLI | A base revision that cannot be read fails the check | test_base_ref.py | BaseRefTest.test_unreadable_base |
+| TC-REF-004 | CLI | A levelled chart ignores exclusions that its base does not have | test_base_ref.py | BaseRefTest.test_exclusions_from_base |
+| TC-REF-005 | CLI | Removing or lowering the annotation keeps the level and fails the change | test_base_ref.py | BaseRefTest.test_annotation_from_base |
+| TC-REF-006 | CLI | A renamed chart keeps the level of its admin minimum | test_base_ref.py | BaseRefTest.test_renamed_chart_with_minimum |
+| TC-REF-007 | CLI | A renamed chart keeps the level of its annotation | test_base_ref.py | BaseRefTest.test_renamed_chart_with_annotation |
+| TC-REF-008 | CLI | A chart moved into the directory of another chart keeps its level | test_base_ref.py | BaseRefTest.test_chart_moved_over_another |
+| TC-REF-009 | CLI | A lowering change fails the chart scan | test_base_ref.py | BaseRefTest.test_scan_fails_on_lowering |
+| TC-REF-010 | CLI | An exclusion on the integration branch counts for the release only once main has it | test_base_ref.py | BaseRefTest.test_release_pull_request_exclusions |
 
 ### REG - Test registry
 
