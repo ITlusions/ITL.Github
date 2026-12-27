@@ -3,6 +3,8 @@
 import json
 import logging
 
+from helm_pipeline.security.profiles import PROFILE_FILE, SecurityProfiles, at_least
+
 LOGGER = logging.getLogger(__name__)
 # Requirement files whose installed packages the dependency audit checks.
 DEPENDENCY_INPUTS = ('requirements-ci.txt', 'requirements-docs.txt', 'requirements-security.txt')
@@ -89,6 +91,12 @@ class ChangeDetector:
                 return sorted(affected)
             affected = expanded
 
+    def enforced_charts(self):
+        """Return the charts whose effective security level is standard or higher."""
+        profiles = SecurityProfiles(self.catalog.root)
+        return {chart for chart in self.catalog.chart_paths()
+                if at_least(profiles.effective(self.catalog.root / chart), 'standard')}
+
     def write_changed(self, base, scan_all=False, selected_chart=None, tag=None, develop=None):
         """Write the charts, affected, base, docs, dependencies, and validate outputs for the workflow matrix."""
         if tag:
@@ -109,6 +117,9 @@ class ChangeDetector:
                 affected = self.catalog.all_charts()
             else:
                 expanded = self.affected_charts(charts)
+                # A changed admin file has to be checked even when the chart itself did not change.
+                if PROFILE_FILE in paths:
+                    expanded = sorted(set(expanded) | self.enforced_charts())
                 self.catalog.log_ignored(sorted(set(expanded) - set(charts)))
                 affected = [chart for chart in expanded if not self.catalog.ignored(chart)]
             validate = self.catalog.all_charts()

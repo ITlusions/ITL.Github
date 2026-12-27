@@ -45,7 +45,8 @@ class ToolPins:
         """Validate the YAML text of a config file and return its downloads.
 
         Args:
-            text: YAML text with a single top-level key, tools, that maps tool names to url and sha256 entries.
+            text: YAML text with the top-level key tools, which maps tool names to url and sha256 entries,
+                and optionally profile_controls.
 
         Returns:
             A dictionary of tool name to Download.
@@ -54,8 +55,8 @@ class ToolPins:
             ValueError: When the text has unknown keys, a missing tools mapping, or invalid url or sha256 values.
         """
         data = yaml.safe_load(text) or {}
-        if not isinstance(data, dict) or set(data) != {'tools'}:
-            raise ValueError(f'{CONFIG_FILE}: only the top-level key tools is supported')
+        if not isinstance(data, dict) or set(data) - {'profile_controls'} != {'tools'}:
+            raise ValueError(f'{CONFIG_FILE}: only the top-level key tools and optionally profile_controls are supported')
         tools = data['tools']
         if not isinstance(tools, dict):
             raise ValueError(f'{CONFIG_FILE}: tools must be a mapping of tool names to url and sha256')

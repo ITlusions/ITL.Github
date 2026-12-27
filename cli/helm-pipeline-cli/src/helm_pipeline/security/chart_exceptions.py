@@ -2,6 +2,7 @@
 
 import json
 import logging
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -21,7 +22,7 @@ STATUS_EXPIRED = 'expired'
 class ChartExceptions:
     """Locate and split the exception file of a chart into the Trivy and Kubescape inputs."""
 
-    def __init__(self, root, github, today=None, verifier=None):
+    def __init__(self, root, github, today=None, verifier=None, approved=None):
         """Store the repository root, the GitHub file writer and the date used to judge expiry.
 
         Args:
@@ -29,11 +30,14 @@ class ChartExceptions:
             github: A GitHubFiles instance.
             today: Date that exclusions are compared against; defaults to the current date.
             verifier: An ExceptionSignatureVerifier that must accept each file, or None to skip verification.
+            approved: Callable that returns, for a chart name, the BaseRef to read its exclusions from, or None
+                to read them from the checkout.
         """
         self.root = Path(root)
         self.github = github
         self.today = today or date.today()
         self.verifier = verifier
+        self.approved = approved
 
     def path_for(self, name):
         """Return the exception file of a chart from its root or the security folder, or None when it has none."""
@@ -46,12 +50,44 @@ class ChartExceptions:
 
     def load(self, name):
         """Return the parsed exception file of a chart, or an empty mapping when the chart has none."""
+        base = self.approved(name) if self.approved else None
+        if base is not None:
+            return self.load_approved(name, base)
         path = self.path_for(name)
         if path is None:
             return {}
         if self.verifier is not None:
             self.verifier.verify(path)
         return yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+
+    def load_approved(self, name, base):
+        """Return the exception file of a chart as it is in the base revision, ignoring changes in the checkout."""
+        candidates = [f'charts/{name}/{file_name}' for file_name in EXCEPTION_FILE_NAMES]
+        candidates.append(f'security/exceptions/{name}.yaml')
+        found = {path: text for path in candidates if (text := base.read(path)) is not None}
+        if len(found) > 1:
+            raise RuntimeError(f'{name}: more than one exception file in {base.name}: {sorted(found)}')
+        for path in candidates:
+            local = self.root / path
+            if local.is_file() and local.read_text(encoding='utf-8') != found.get(path):
+                LOGGER.warning('%s: %s differs from %s; its changes apply only after they are merged',
+                               name, path, base.name)
+        if not found:
+            return {}
+        path, text = next(iter(found.items()))
+        if self.verifier is not None:
+            self.verify_text(path, text, base)
+        return yaml.safe_load(text) or {}
+
+    def verify_text(self, path, text, base):
+        """Verify the signature of an exception file that only exists as text from the base revision."""
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory) / Path(path).name
+            copy.write_bytes(text.encode('utf-8'))
+            bundle = base.read(f'{path}.sigstore.json')
+            if bundle is not None:
+                copy.with_name(copy.name + '.sigstore.json').write_bytes(bundle.encode('utf-8'))
+            self.verifier.verify(copy)
 
     def applied_trivy(self, name):
         """Return the Trivy section without expired exclusions and without the metadata fields."""

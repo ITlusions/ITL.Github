@@ -37,6 +37,8 @@ class SecurityCli:
         commands.add_parser('dependencies')
         chart = commands.add_parser('chart')
         chart.add_argument('chart', nargs='?', default=os.environ.get('CHART'))
+        level = commands.add_parser('level', help='print the effective security level of a chart')
+        level.add_argument('chart', nargs='?', default=os.environ.get('CHART'))
         pipeline_cost = commands.add_parser('pipeline-cost')
         pipeline_cost.add_argument('--jobs', required=True, help='JSON file from gh run view --json jobs')
         return parser
@@ -50,7 +52,7 @@ class SecurityCli:
         parser = self.build_parser()
         args = parser.parse_args(argv)
         configure_logging()
-        if args.command == 'chart' and not args.chart:
+        if args.command in ('chart', 'level') and not args.chart:
             parser.error('chart or CHART is required')
         verify = os.environ.get('SECURITY_VERIFY_EXCEPTIONS', 'false').lower() == 'true'
         pipeline = SecurityPipeline(Path.cwd(), verify_exceptions=verify)
@@ -99,6 +101,8 @@ class SecurityCli:
             PipelineCost(pipeline.github).write(json.loads(Path(args.jobs).read_text(encoding='utf-8'))['jobs'])
         elif args.command == 'chart':
             pipeline.scan_chart(args.chart)
+        elif args.command == 'level':
+            print(pipeline.security_level(args.chart))
 
 
 def main():

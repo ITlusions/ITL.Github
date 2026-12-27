@@ -29,7 +29,11 @@ class ChartScannerEmptyRenderTest(unittest.TestCase):
         finder.find.return_value = []
         self.trivy = MagicMock()
         self.kubescape = MagicMock()
-        return ChartScanner(self.root, config, renderer, self.trivy, self.kubescape, MagicMock(), MagicMock(), finder)
+        gate = MagicMock()
+        gate.level.return_value = 'basic'
+        gate.manifest_problems.return_value = []
+        gate.scanner_problems.return_value = []
+        return ChartScanner(self.root, config, renderer, self.trivy, self.kubescape, MagicMock(), MagicMock(), finder, gate)
 
     @test_case('TC-CSN-001', 'A chart that renders no resources with its default values is skipped by every scanner')
     def test_empty_render_is_skipped(self):

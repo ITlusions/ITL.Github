@@ -35,3 +35,19 @@ class ChartRenderer:
         manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(rendered, encoding='utf-8')
         return manifest
+
+    def render_with(self, chart, values):
+        """Render an already prepared chart with extra values files and write the manifest.
+
+        Args:
+            chart: Chart path relative to the repository root.
+            values: Values file paths relative to the repository root.
+        """
+        name = Path(chart).name
+        arguments = ['helm', 'template', name, chart]
+        for path in values:
+            arguments += ['--values', path]
+        rendered = self.commands.run(arguments, capture=True).stdout
+        manifest = self.commands.root / 'dist' / 'render' / f'{name}-values.yaml'
+        manifest.write_text(rendered, encoding='utf-8')
+        return manifest

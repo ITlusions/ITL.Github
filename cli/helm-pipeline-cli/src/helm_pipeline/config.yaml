@@ -1,4 +1,20 @@
 # Pinned tool releases used by helm_pipeline. Every download is verified against its SHA-256 digest before use.
+# Scanner controls that each security level adds; a level also requires those of the levels below it.
+profile_controls:
+  levels:
+    basic:
+      kubescape: []
+      trivy: []
+    standard:
+      kubescape: [C-0013, C-0211, C-0270, C-0050]
+      trivy: []
+    high:
+      kubescape: [C-0030, C-0260, C-0190, C-0034]
+      trivy: []
+    ai-act:
+      kubescape: []
+      trivy: []
+
 tools:
   kubeconform:
     url: https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
