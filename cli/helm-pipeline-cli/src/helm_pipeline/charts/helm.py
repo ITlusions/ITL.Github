@@ -1,23 +1,10 @@
 """Wrap the Helm CLI for chart commands: repositories, dependencies, linting, rendering, and packaging."""
 
+import hashlib
 import logging
 from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
-HELM_REPOSITORIES = {
-    'prometheus-community': 'https://prometheus-community.github.io/helm-charts',
-    'stakater': 'https://stakater.github.io/stakater-charts',
-    'csi': 'https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts',
-    'headlamp': 'https://kubernetes-sigs.github.io/headlamp',
-    'kubescape': 'https://kubescape.github.io/helm-charts/',
-    'argo': 'https://argoproj.github.io/argo-helm',
-    'kyverno': 'https://kyverno.github.io/kyverno/',
-    'external-secrets': 'https://charts.external-secrets.io',
-    'aquasecurity': 'https://aquasecurity.github.io/helm-charts/',
-    'cilium': 'https://helm.cilium.io/',
-    'metallb': 'https://metallb.github.io/metallb',
-    'traefik': 'https://traefik.github.io/charts',
-}
 
 
 class HelmClient:
@@ -32,28 +19,34 @@ class HelmClient:
         """
         self.commands = commands
         self.catalog = catalog
+        self.added_urls = set()
 
-    def add_repositories(self):
-        """Register and refresh the Helm repositories that charts depend on.
+    def add_repositories(self, chart=None, cwd=None):
+        """Register the http(s) repositories from Chart.yaml of one chart, or of all charts when none is given.
 
-        A repository that cannot be added is skipped with a warning, so one unreachable upstream does not stop
-        every chart. A chart that needs it still fails when its dependencies are built.
+        A repository that cannot be added is skipped with a warning; the dependency build of its chart fails later.
         """
-        added = 0
-        for name, url in HELM_REPOSITORIES.items():
+        if chart is None:
+            for path in self.catalog.chart_paths():
+                self.add_repositories(path, cwd=cwd)
+            return
+        metadata = self.catalog.metadata(Path(cwd or self.commands.root) / chart)
+        for dependency in metadata.get('dependencies') or []:
+            url = str(dependency.get('repository') or '')
+            if not url.startswith(('http://', 'https://')) or url in self.added_urls:
+                continue
+            self.added_urls.add(url)
+            name = f'repo-{hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]}'
             result = self.commands.run(['helm', 'repo', 'add', name, url, '--force-update'], check=False)
-            if result.returncode == 0:
-                added += 1
-            else:
-                LOGGER.warning('Helm repository %s (%s) could not be added and is skipped', name, url)
-        if added:
-            self.commands.run(['helm', 'repo', 'update'])
+            if result.returncode != 0:
+                LOGGER.warning('Helm repository %s could not be added and is skipped', url)
 
     def dependencies(self, chart, cwd=None):
         """Build chart dependencies from Chart.lock, re-resolving them when the lock file is missing or out of sync."""
         path = Path(chart)
         if not path.is_absolute():
             path = Path(cwd or self.commands.root) / path
+        self.add_repositories(path)
         if not (path / 'Chart.lock').is_file():
             if self.catalog.metadata(path).get('dependencies'):
                 LOGGER.warning('%s: Chart.lock is missing; dependencies are re-resolved', path.name)

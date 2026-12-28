@@ -63,10 +63,6 @@ class ChartPipeline:
         """Write a chart's .ciconfig settings as GitHub Actions outputs."""
         self.config.write_outputs(chart)
 
-    def add_repositories(self):
-        """Register the Helm chart repositories that charts depend on."""
-        self.helm.add_repositories()
-
     def write_changed(self, base, scan_all=False, selected_chart=None, tag=None, develop=None):
         """Write the CI matrix outputs for the changes against a base revision."""
         self.changes.write_changed(base, scan_all=scan_all, selected_chart=selected_chart, tag=tag, develop=develop)
@@ -126,6 +122,7 @@ def build_parser():
     commands.add_parser('setup-tools').add_argument('--directory', required=True)
     commands.add_parser('setup-kind').add_argument('--directory', required=True)
     commands.add_parser('lint-all')
+    commands.add_parser('add-repositories').add_argument('chart', nargs='?', default=os.environ.get('CHART_PATH') or None)
     commands.add_parser('check-requirements')
     commands.add_parser('validate').add_argument('chart', nargs='?', default=os.environ.get('CHART'))
     commands.add_parser('check-version').add_argument('chart', nargs='?', default=os.environ.get('CHART'))
@@ -158,12 +155,13 @@ def main():
         ci.setup_tools(args.directory)
     elif args.command == 'setup-kind':
         ci.setup_kind(args.directory)
+    elif args.command == 'add-repositories':
+        ci.helm.add_repositories(args.chart)
     elif args.command == 'lint-all':
         ci.lint_all()
     elif args.command == 'check-requirements':
         ci.check_requirements()
     elif args.command == 'validate':
-        ci.add_repositories()
         ci.validate(args.chart)
     elif args.command == 'check-version':
         ci.check_version(args.chart)
@@ -171,10 +169,8 @@ def main():
         ci.next_version(args.chart, os.environ.get('GITHUB_REF', ''), os.environ.get('GITHUB_RUN_NUMBER', '0'),
                         os.environ.get('GITHUB_SHA', ''))
     elif args.command == 'render-diff':
-        ci.add_repositories()
         ci.render_diff(args.chart, args.base)
     elif args.command == 'package':
-        ci.add_repositories()
         ci.package(args.chart, args.destination)
     elif args.command == 'publish':
         ci.publish(args.chart, os.environ.get('REGISTRY_HOST'), os.environ.get('REGISTRY_USERNAME'),

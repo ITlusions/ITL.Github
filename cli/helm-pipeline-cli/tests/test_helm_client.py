@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from helm_pipeline.charts.catalog import ChartCatalog
-from helm_pipeline.charts.helm import HELM_REPOSITORIES, HelmClient
+from helm_pipeline.charts.helm import HelmClient
 from helm_pipeline.core.commands import CommandRunner
 from case import test_case
 
@@ -67,19 +67,38 @@ class HelmClientDependenciesTest(unittest.TestCase):
         client.dependencies('charts/example')
         self.assertEqual(runner.calls, [['helm', 'dependency', 'update']])
 
-    @test_case('TC-HLM-004', 'A Helm repository that cannot be added is skipped and the other repositories are still added and updated')
-    def test_unreachable_repository_is_skipped(self):
-        """Test that a Helm repository that cannot be added is skipped and the other repositories are still added and updated."""
-        client, runner = self.client([1])
-        client.add_repositories()
-        self.assertEqual(runner.calls, [['helm', 'repo', 'add']] * len(HELM_REPOSITORIES) + [['helm', 'repo', 'update']])
+    def write_dependencies(self, *urls):
+        """Write a Chart.yaml with one dependency per repository URL."""
+        entries = ''.join(f'- name: dep{i}\n  version: 1.0.0\n  repository: {url}\n' for i, url in enumerate(urls))
+        (self.chart / 'Chart.yaml').write_text(
+            'apiVersion: v2\nname: example\nversion: 0.1.0\ndependencies:\n' + entries, encoding='utf-8')
 
-    @test_case('TC-HLM-005', 'No helm repo update runs when every Helm repository fails to be added')
-    def test_repository_update_is_skipped_when_no_repository_was_added(self):
-        """Test that no helm repo update runs when every Helm repository fails to be added."""
-        client, runner = self.client([1] * len(HELM_REPOSITORIES))
+    @test_case('TC-HLM-004', 'A Helm repository that cannot be added is skipped and the other repositories are still added')
+    def test_unreachable_repository_is_skipped(self):
+        """Test that a failing helm repo add does not stop the remaining repositories."""
+        self.write_dependencies('https://a.example.com', 'https://b.example.com')
+        client, runner = self.client([1, 0])
+        with self.assertLogs('helm_pipeline.charts.helm', 'WARNING'):
+            client.add_repositories('charts/example')
+        self.assertEqual(runner.calls, [['helm', 'repo', 'add']] * 2)
+
+    @test_case('TC-HLM-005', 'Only http and https repositories are added, and each URL only once per client')
+    def test_non_http_and_repeated_repositories_are_skipped(self):
+        """Test that file, oci, and repeated repository URLs are not added."""
+        self.write_dependencies('https://a.example.com', 'https://a.example.com', 'file://../base',
+                                'oci://registry.example.com/charts', 'http://b.example.com')
+        client, runner = self.client([])
+        client.add_repositories('charts/example')
         client.add_repositories()
-        self.assertEqual(runner.calls, [['helm', 'repo', 'add']] * len(HELM_REPOSITORIES))
+        self.assertEqual(runner.calls, [['helm', 'repo', 'add']] * 2)
+
+    @test_case('TC-HLM-006', 'Building dependencies first registers the repositories from Chart.yaml in the given directory')
+    def test_dependencies_registers_chart_repositories(self):
+        """Test that dependencies adds the chart's repositories before resolving them."""
+        self.write_dependencies('https://a.example.com')
+        client, runner = self.client([])
+        client.dependencies('charts/example', cwd=self.root)
+        self.assertEqual(runner.calls, [['helm', 'repo', 'add'], ['helm', 'dependency', 'update']])
 
 
 if __name__ == '__main__':

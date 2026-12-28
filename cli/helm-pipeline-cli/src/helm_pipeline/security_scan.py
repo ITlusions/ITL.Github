@@ -106,8 +106,7 @@ class SecurityScanner:
         """Render a chart with its root values.yaml into dist/render and return the manifest path."""
         name = Path(chart).name
         ci = ChartPipeline(self.root, self.runner, self.pins)
-        ci.add_repositories()
-        ci.dependencies(chart)
+        ci.helm.dependencies(chart)
         rendered = ci.run(['helm', 'template', name, chart], capture=True).stdout
         manifest = self.root / 'dist' / 'render' / f'{name}.yaml'
         manifest.parent.mkdir(parents=True, exist_ok=True)

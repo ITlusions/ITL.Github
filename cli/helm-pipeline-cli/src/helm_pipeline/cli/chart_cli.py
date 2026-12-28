@@ -34,6 +34,7 @@ class ChartCli:
         commands.add_parser('setup-tools').add_argument('--directory', required=True)
         commands.add_parser('setup-kind').add_argument('--directory', required=True)
         commands.add_parser('lint-all')
+        commands.add_parser('add-repositories').add_argument('chart', nargs='?', default=os.environ.get('CHART_PATH') or None)
         commands.add_parser('check-requirements')
         commands.add_parser('check-locks').add_argument('chart', nargs='?')
         for name in ('validate', 'check-version', 'next-version', 'publish'):
@@ -88,6 +89,8 @@ class ChartCli:
             ci.setup_tools(args.directory)
         elif args.command == 'setup-kind':
             ci.setup_kind(args.directory)
+        elif args.command == 'add-repositories':
+            ci.add_repositories(args.chart)
         elif args.command == 'lint-all':
             ci.lint_all()
         elif args.command == 'check-requirements':
@@ -95,7 +98,6 @@ class ChartCli:
         elif args.command == 'check-locks':
             ci.check_locks(args.chart)
         elif args.command == 'validate':
-            ci.add_repositories()
             ci.validate(args.chart)
         elif args.command == 'check-version':
             ci.check_version(args.chart)
@@ -103,16 +105,13 @@ class ChartCli:
             ci.next_version(args.chart, os.environ.get('GITHUB_REF', ''), os.environ.get('GITHUB_RUN_NUMBER', '0'),
                             os.environ.get('GITHUB_SHA', ''))
         elif args.command == 'render-diff':
-            ci.add_repositories()
             ci.render_diff(args.chart, args.base)
         elif args.command == 'package':
-            ci.add_repositories()
             ci.package(args.chart, args.destination)
         elif args.command == 'kind-test' and args.dry_run:
             for command in ci.kind_plan(args.chart, args.scenario, args.kube_version, args.cluster_name):
                 print(shlex.join(command))
         elif args.command == 'kind-test':
-            ci.add_repositories()
             ci.kind_test(args.chart, args.scenario, args.kube_version, args.cluster_name, args.keep_cluster)
         elif args.command == 'publish':
             ci.publish(args.chart, os.environ.get('REGISTRY_HOST'), os.environ.get('REGISTRY_USERNAME'),
