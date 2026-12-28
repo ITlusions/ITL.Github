@@ -162,7 +162,21 @@ jobs:
         if: ${{ (needs.config.outputs.kubeconform || format('{0}', inputs.kubeconform)) == 'true' }}
         env:
           KUBE_VERSION: ${{ needs.config.outputs.kube-version || inputs.kube-version }}
-        run: kubeconform -strict -summary -kubernetes-version "$KUBE_VERSION" -schema-location default -schema-location "https://raw.githubusercontent.com/ITlusions/ITL.Github/main/schemas/crd/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" -skip CustomResourceDefinition rendered.yaml
+        # Schemas come from raw.githubusercontent.com, which fails now and then. The cache keeps what was
+        # downloaded, so a retry only fetches the rest. Invalid manifests fail at once.
+        run: |
+          mkdir -p dist/schema-cache
+          for attempt in 1 2 3 4 5; do
+            if kubeconform -cache dist/schema-cache -strict -summary -kubernetes-version "$KUBE_VERSION" -schema-location default -schema-location "https://raw.githubusercontent.com/ITlusions/ITL.Github/main/schemas/crd/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" -skip CustomResourceDefinition rendered.yaml > kubeconform.log 2>&1; then
+              cat kubeconform.log
+              exit 0
+            fi
+            cat kubeconform.log
+            grep -q 'failed downloading schema' kubeconform.log || exit 1
+            grep -q 'Invalid: 0,' kubeconform.log || exit 1
+            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
 
   # Disabled unless the chart sets kind-test in its .ciconfig file. Each scenario runs as its own matrix job,
   # with its own runner and kind cluster.
