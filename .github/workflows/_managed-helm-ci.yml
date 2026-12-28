@@ -118,6 +118,11 @@ jobs:
         env:
           CHART_PATH: ${{ inputs.chart-path }}
 
+      - name: Add chart repositories
+        run: chart-pipeline add-repositories "$CHART_PATH"
+        env:
+          CHART_PATH: ${{ inputs.chart-path }}
+
       - name: Build chart dependencies
         run: helm dependency build "$CHART_PATH"
         env:
@@ -236,6 +241,11 @@ jobs:
         env:
           CHART: ${{ inputs.chart-path }}
         run: chart-pipeline next-version
+
+      - name: Add chart repositories
+        run: chart-pipeline add-repositories "$CHART_PATH"
+        env:
+          CHART_PATH: ${{ inputs.chart-path }}
 
       - name: Build chart dependencies
         run: helm dependency build "$CHART_PATH"

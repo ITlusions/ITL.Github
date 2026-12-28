@@ -28,7 +28,6 @@ class ChartRenderer:
             Path to the rendered manifest.
         """
         name = Path(chart).name
-        self.helm.add_repositories()
         self.helm.dependencies(chart)
         rendered = self.commands.run(['helm', 'template', name, chart], capture=True).stdout
         manifest = self.commands.root / 'dist' / 'render' / f'{name}.yaml'

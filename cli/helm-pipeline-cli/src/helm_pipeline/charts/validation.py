@@ -37,8 +37,7 @@ class ChartValidator:
         self.helm = helm
 
     def lint_all(self):
-        """Lint every chart except the skipped ones, after registering the Helm repositories."""
-        self.helm.add_repositories()
+        """Lint every chart except the skipped ones."""
         for metadata in sorted((self.catalog.root / 'charts').glob('*/Chart.yaml')):
             chart = metadata.parent
             if chart.name in SKIPPED_LINT_CHARTS:

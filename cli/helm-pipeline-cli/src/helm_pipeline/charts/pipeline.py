@@ -70,11 +70,12 @@ class ChartPipeline:
 
     def kind_test(self, chart, scenario, kube_version, cluster_name, keep_cluster=False):
         """Install and test one kind scenario of a chart in a kind cluster."""
+        self.helm.add_repositories(chart)
         self.kind.run(chart, self.config.kind_settings(chart), scenario, kube_version, cluster_name, keep_cluster)
 
-    def add_repositories(self):
-        """Register the Helm chart repositories that charts depend on."""
-        self.helm.add_repositories()
+    def add_repositories(self, chart=None):
+        """Register the Helm repositories of one chart, or of all charts when none is given."""
+        self.helm.add_repositories(chart)
 
     def write_security_charts(self, affected):
         """Write the affected charts that run at least one security scanner."""

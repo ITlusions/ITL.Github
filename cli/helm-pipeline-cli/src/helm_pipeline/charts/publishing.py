@@ -43,7 +43,6 @@ class ChartPublisher:
         chart = Path(chart).resolve()
         self.helm.registry_login(registry, username, password)
         self.check_version(chart, registry=registry)
-        self.helm.add_repositories()
         self.helm.dependencies(chart)
         with tempfile.TemporaryDirectory() as directory:
             self.helm.package(chart, directory)
