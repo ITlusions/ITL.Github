@@ -237,6 +237,14 @@ jobs:
             echo "tag=$tag" >> "$GITHUB_OUTPUT"
           fi
 
+      # For callers that publish to a second registry in their own job, which can grant it its own permissions.
+      - name: Keep the published package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: released-${{ inputs.artifact-name }}
+          path: dist/*.tgz
+          overwrite: true
+
   tag:
     name: Create release tag
     runs-on: ubuntu-latest
