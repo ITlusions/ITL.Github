@@ -1,0 +1,55 @@
+---
+name: Publish Helm chart
+description: >-
+  Uploads a packaged Helm chart (.tgz) to the Helm package registry of a Forgejo organization with GitHub Actions' OIDC token (no stored
+  secret), then compares the sha256. A published version is never replaced; a rerun with the identical file succeeds.
+  The calling job needs `permissions: id-token: write`. Needs Python 3.11 or higher on the runner.
+
+inputs:
+  chart-package:
+    description: "The packaged chart, name-version.tgz"
+    required: true
+  host:
+    description: "The Forgejo host"
+    required: false
+    default: git.itlusions.com
+  namespace:
+    description: "The organization that owns the package registry"
+    required: true
+  audience:
+    description: "Audience of the repo's Authorized Integration on Forgejo"
+    required: true
+
+outputs:
+  published:
+    description: "true when this run uploaded the chart"
+    value: ${{ steps.publish.outputs.published }}
+  name:
+    description: "Chart name"
+    value: ${{ steps.publish.outputs.name }}
+  version:
+    description: "Chart version"
+    value: ${{ steps.publish.outputs.version }}
+  package:
+    description: "name-version of the published package"
+    value: ${{ steps.publish.outputs.package }}
+  sha256:
+    description: "sha256 of the published file"
+    value: ${{ steps.publish.outputs.sha256 }}
+  repository-url:
+    description: "The URL to give to helm repo add"
+    value: ${{ steps.publish.outputs.repository-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Publish the chart
+      id: publish
+      shell: bash
+      env:
+        CHART_PACKAGE: ${{ inputs.chart-package }}
+        HOST: ${{ inputs.host }}
+        NAMESPACE: ${{ inputs.namespace }}
+        FORGEJO_OIDC_AUDIENCE: ${{ inputs.audience }}
+        SCRIPT: ${{ github.action_path }}/publish_helm_chart.py
+      run: python3 "$SCRIPT" --chart-package "$CHART_PACKAGE" --host "$HOST" --namespace "$NAMESPACE"
