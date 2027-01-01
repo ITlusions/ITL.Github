@@ -50,21 +50,24 @@ class TrivyScanner:
         self.commands.run(['trivy', 'config', '--severity', BLOCKING_SEVERITY, '--format', 'json', '--output',
                            report_file, manifest])
 
-    def image_scan(self, scan_report, image, output):
-        """Fail on CRITICAL vulnerabilities with a fix available in one container image."""
+    def image_scan(self, scan_report, image, output, exceptions=None):
+        """Fail on CRITICAL vulnerabilities with a fix available that the exception file does not suppress."""
         report_file = output / f'image-{self.identifier(image)}.json'
         arguments = ['trivy', 'image', '--scanners', 'vuln', '--severity', 'CRITICAL', '--ignore-unfixed',
-                     '--format', 'json', '--exit-code', '1', '--output', report_file, image]
-        scan_report.run(self.commands, f'trivy image {image}', arguments)
+                     '--format', 'json', '--exit-code', '1', '--output', report_file]
+        if exceptions:
+            arguments += ['--ignorefile', exceptions]
+        scan_report.run(self.commands, f'trivy image {image}', arguments + [image])
 
-    def high_report(self, name, output, images):
+    def high_report(self, name, output, images, exceptions=None):
         """Count HIGH vulnerabilities per image and add a job summary table without failing the scan."""
         rows = []
         for image in sorted(images):
             report_file = output / f'image-high-{self.identifier(image)}.json'
+            ignore = ['--ignorefile', exceptions] if exceptions else []
             try:
                 self.commands.run(['trivy', 'image', '--scanners', 'vuln', '--severity', 'HIGH', '--ignore-unfixed',
-                                   '--format', 'json', '--output', report_file, image])
+                                   '--format', 'json', '--output', report_file, *ignore, image])
             except subprocess.CalledProcessError:
                 LOGGER.warning('%s: HIGH vulnerability report failed for %s', name, image)
                 rows.append((image, 'scan failed'))

@@ -49,5 +49,16 @@ class ChartScannerEmptyRenderTest(unittest.TestCase):
         self.kubescape.scan.assert_called_once()
 
 
+    @test_case('TC-CSN-003', 'Image scans get the Trivy exception file of the chart')
+    def test_image_scans_get_the_exception_file(self):
+        """Test that image scans get the Trivy exception file of the chart."""
+        scanner = self.scanner('apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\n')
+        scanner.finder.find.return_value = ['registry.example.com/team/api:2.4.1']
+        scanner.exceptions.trivy_ignorefile.return_value = 'trivy-ignore.yaml'
+        scanner.scan('example')
+        self.assertEqual(self.trivy.image_scan.call_args.args[3], 'trivy-ignore.yaml')
+        self.assertEqual(self.trivy.high_report.call_args.args[3], 'trivy-ignore.yaml')
+
+
 if __name__ == '__main__':
     unittest.main()

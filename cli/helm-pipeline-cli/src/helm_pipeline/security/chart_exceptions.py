@@ -10,6 +10,8 @@ import yaml
 LOGGER = logging.getLogger(__name__)
 
 TRIVY_IGNORE_FILE = 'trivy-ignore.yaml'
+IMAGE_CATEGORY = 'vulnerabilities'
+IMAGE_SCANNER = 'trivy-image'
 KUBESCAPE_EXCEPTION_FILE = 'kubescape-exceptions.json'
 EXCEPTION_FILE_NAMES = ('exceptions.yaml', 'exceptions.yml', 'exceptions.json')
 METADATA_FIELDS = ('owner', 'expires', 'request')
@@ -95,9 +97,10 @@ class ChartExceptions:
         """Return one row per exclusion of a chart with its owner, expiry, request and status."""
         section = self.load(name)
         rows = []
-        for entries in (section.get('trivy') or {}).values():
+        for category, entries in (section.get('trivy') or {}).items():
+            scanner = IMAGE_SCANNER if category == IMAGE_CATEGORY else 'trivy'
             for entry in entries or []:
-                rows.append(self.describe('trivy', entry, entry.get('id', ''), entry.get('statement', '')))
+                rows.append(self.describe(scanner, entry, entry.get('id', ''), entry.get('statement', '')))
         for entry in section.get('kubescape') or []:
             controls = [policy.get('controlID', '') for policy in entry.get('posturePolicies') or []]
             rows.append(self.describe('kubescape', entry, ', '.join(controls), entry.get('name', '')))
