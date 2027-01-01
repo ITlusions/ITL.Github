@@ -87,5 +87,26 @@ class TrivyVulnerabilityReportTest(unittest.TestCase):
         self.assertFalse(summary_exists)
 
 
+class TrivyImageExceptionTest(unittest.TestCase):
+    """Behavioral tests for exclusions on Trivy image scans."""
+
+    @test_case('TC-TRV-004', 'The blocking and the HIGH image scan read the exception file when there is one')
+    def test_image_scans_read_the_exception_file(self):
+        """Test that the blocking and the HIGH image scan read the exception file when there is one."""
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory).resolve()
+            commands = mock.MagicMock()
+            scanner = TrivyScanner(commands, mock.MagicMock())
+            for exceptions in ('trivy-ignore.yaml', None):
+                scan_report = mock.MagicMock()
+                commands.reset_mock()
+                scanner.image_scan(scan_report, IMAGE, output, exceptions)
+                scanner.high_report('api', output, [IMAGE], exceptions)
+                blocking = scan_report.run.call_args.args[2]
+                high = commands.run.call_args.args[0]
+                for arguments in (blocking, high):
+                    self.assertEqual(arguments[-1], IMAGE)
+                    self.assertEqual('--ignorefile' in arguments, exceptions is not None)
+
 if __name__ == '__main__':
     unittest.main()

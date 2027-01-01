@@ -95,18 +95,22 @@ class ChartScanner:
             raise
 
     def trivy_image_scan(self, name, scan_report, manifest, output):
-        """Scan every container image in the rendered manifest and fail when any image scan fails."""
+        """Scan every container image in the rendered manifest and fail when any image scan fails.
+
+        The chart's Trivy exception file applies: its vulnerabilities section suppresses CVEs.
+        """
         resources = yaml.safe_load_all(manifest.read_text(encoding='utf-8'))
         images = self.finder.find(resources)
         (output / 'images.json').write_text(json.dumps(images, indent=2) + '\n', encoding='utf-8')
         LOGGER.info('%s: scanning %d image(s)', name, len(images))
+        trivy_ignorefile = self.exceptions.trivy_ignorefile(name, output)
         failed = []
         for image in images:
             try:
-                self.trivy.image_scan(scan_report, image, output)
+                self.trivy.image_scan(scan_report, image, output, trivy_ignorefile)
             except subprocess.CalledProcessError:
                 failed.append(image)
-        self.trivy.high_report(name, output, images)
+        self.trivy.high_report(name, output, images, trivy_ignorefile)
         if failed:
             raise RuntimeError(f'{name}: image scans failed for {len(failed)} image(s)')
 

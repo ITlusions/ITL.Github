@@ -79,6 +79,7 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | --- | --- | --- | --- | --- |
 | TC-CSN-001 | CLI | A chart that renders no resources with its default values is skipped by every scanner | test_chart_scan.py | ChartScannerEmptyRenderTest.test_empty_render_is_skipped |
 | TC-CSN-002 | CLI | A chart that renders resources is still scanned | test_chart_scan.py | ChartScannerEmptyRenderTest.test_render_with_resources_is_scanned |
+| TC-CSN-003 | CLI | Image scans get the Trivy exception file of the chart | test_chart_scan.py | ChartScannerEmptyRenderTest.test_image_scans_get_the_exception_file |
 
 ### DOC - Example page generation
 
@@ -111,6 +112,7 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | TC-EXC-008 | CLI | An exclusion whose expiry is not an ISO date fails the scan | test_chart_exceptions.py | ChartExceptionsTest.test_exclusion_with_invalid_expiry_date_is_rejected |
 | TC-EXC-009 | CLI | An exclusion past its expiry no longer suppresses its finding and is reported as expired | test_chart_exceptions.py | ChartExceptionsTest.test_expired_exclusion_is_left_out_of_the_ignorefile_and_reported_as_expired |
 | TC-EXC-010 | CLI | Every exclusion row carries its owner, expiry date and request for the job summary | test_chart_exceptions.py | ChartExceptionsTest.test_active_exclusion_reports_owner_expiry_and_request_for_the_summary |
+| TC-EXC-011 | CLI | An image CVE exclusion is listed as trivy-image and is not reported as stale | test_chart_exceptions.py | ImageExclusionTest.test_image_exclusion_is_not_stale |
 
 ### HLM - Helm dependency handling
 
@@ -241,3 +243,4 @@ Each area has its own table below. **Title** is the behaviour the test checks, *
 | TC-TRV-001 | CLI | Every CRITICAL and HIGH CVE is written with its package, versions and title, critical first | test_trivy_scanner.py | TrivyVulnerabilityReportTest.test_report_lists_critical_before_high_cves_with_details |
 | TC-TRV-002 | CLI | The CVE table with severity, CVE, package and fixed version appears in the job summary | test_trivy_scanner.py | TrivyVulnerabilityReportTest.test_cve_table_is_added_to_job_summary |
 | TC-TRV-003 | CLI | An image without scan output yields an empty CVE report and no job summary table | test_trivy_scanner.py | TrivyVulnerabilityReportTest.test_missing_reports_produce_empty_report_and_no_table |
+| TC-TRV-004 | CLI | The blocking and the HIGH image scan read the exception file when there is one | test_trivy_scanner.py | TrivyImageExceptionTest.test_image_scans_read_the_exception_file |

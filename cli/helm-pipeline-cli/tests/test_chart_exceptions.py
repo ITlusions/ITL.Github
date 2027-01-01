@@ -5,10 +5,12 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import yaml
 
 from helm_pipeline.security.chart_exceptions import ChartExceptions
+from helm_pipeline.security.exclusion_audit import ExclusionAudit
 from case import test_case
 
 
@@ -181,6 +183,25 @@ class ChartExceptionsTest(unittest.TestCase):
             self.assertEqual(row['owner'], 'team-platform')
             self.assertEqual(row['expires'], '2030-01-31')
             self.assertEqual(row['request'], 'ITlusions/spotinfo-helm-charts#42')
+
+
+class ImageExclusionTest(unittest.TestCase):
+    """Behavioral tests for image CVE exclusions."""
+
+    @test_case('TC-EXC-011', 'An image CVE exclusion is listed as trivy-image and is not reported as stale')
+    def test_image_exclusion_is_not_stale(self):
+        """Test that an image CVE exclusion is listed as trivy-image and is not reported as stale."""
+        entry = {'id': 'CVE-2026-0001', 'statement': 'Accepted', 'owner': 'Team', 'expires': '2099-01-01',
+                 'request': 'PR #1'}
+        with tempfile.TemporaryDirectory() as directory:
+            chart = Path(directory) / 'charts' / 'api'
+            chart.mkdir(parents=True)
+            (chart / 'exceptions.yaml').write_text(yaml.safe_dump({'trivy': {'vulnerabilities': [entry]}}),
+                                                   encoding='utf-8')
+            rows = ChartExceptions(Path(directory), MagicMock()).exclusions('api')
+        self.assertEqual([row['scanner'] for row in rows], ['trivy-image'])
+        audit = ExclusionAudit(date(2026, 1, 1), MagicMock())
+        self.assertFalse(audit.is_stale(rows[0], set(), set()))
 
 
 if __name__ == '__main__':

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
-from helm_pipeline.security.chart_exceptions import STATUS_EXPIRED
+from helm_pipeline.security.chart_exceptions import IMAGE_SCANNER, STATUS_EXPIRED
 from helm_pipeline.security.kubescape_report import KubescapeReport
 
 
@@ -84,7 +84,12 @@ class ExclusionAudit:
         return None
 
     def is_stale(self, row, trivy_ids, kubescape_ids):
-        """Return True when the scanner report exists and does not contain the finding that the exclusion names."""
+        """Return True when the scanner report exists and does not contain the finding that the exclusion names.
+
+        Image CVE exclusions are never stale: the image reports are written with the exclusions applied.
+        """
+        if row['scanner'] == IMAGE_SCANNER:
+            return False
         if row['scanner'] == 'trivy':
             return trivy_ids is not None and row['id'] not in trivy_ids
         controls = row['id'].split(KUBESCAPE_CONTROL_SEPARATOR)
